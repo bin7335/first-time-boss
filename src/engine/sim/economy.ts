@@ -163,6 +163,39 @@ export function expectedDemand(g: GameState, layout: LayoutAnalysis, mods = even
   return base * SEASON_DEMAND[seasonOf(g.turn)] * difficultyOf(g).demandMult * mods.demandMult * variety * trust
 }
 
+export interface Forecast {
+  cap: Capacity
+  /** 찾아올 손님 수 */
+  demand: number
+  /** 맞이할 수 있는 손님 수(네 값 중 가장 작은 값) */
+  served: number
+  /** 가장 먼저 막히는 곳 */
+  tight: Bottleneck
+  layout: LayoutAnalysis
+}
+
+/** 결산 전에 내다보는 이번 달 장사. 대표 자리 창과 할 일 목록이 같이 씁니다. */
+export function forecastMonth(g: GameState): Forecast {
+  const layout = layoutOf(g)
+  const cap = capacity(g, layout)
+  const demand = Math.round(expectedDemand(g, layout))
+  const limits: [Bottleneck, number][] = [
+    ['demand', demand],
+    ['seats', cap.seatCap],
+    ['make', cap.makeCap],
+    ['serve', cap.serveCap],
+  ]
+  let tight: Bottleneck = layout.entryOpen ? 'demand' : 'blocked'
+  let served = Infinity
+  for (const [key, value] of limits) {
+    if (value < served) {
+      served = value
+      if (layout.entryOpen) tight = key
+    }
+  }
+  return { cap, demand, served: Math.round(served), tight, layout }
+}
+
 /** 판매 중인 메뉴별 주문 비중 */
 export function menuShares(g: GameState, layout: LayoutAnalysis, mods = eventMods(g)): { menu: MenuDef; share: number }[] {
   const season = seasonOf(g.turn)

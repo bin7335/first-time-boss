@@ -18,7 +18,7 @@ export type Result = { ok: true; message?: string } | { ok: false; reason: strin
 const ok = (message?: string): Result => ({ ok: true, message })
 const fail = (reason: string): Result => ({ ok: false, reason })
 
-const PROMO_COST = 15
+export const PROMO_COST = 15
 const RESCUE_BUFFER = 500
 
 function uid(g: GameState, prefix: string): string {

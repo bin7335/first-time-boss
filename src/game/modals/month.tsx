@@ -5,13 +5,11 @@ import { badgeById, eventById, INGREDIENTS, ingredientById, menuById } from '../
 import { expandOffice, rescueAmount, rescueEquity } from '../../engine/sim/actions'
 import {
   calendar,
-  capacity,
   difficultyOf,
   eventMods,
-  expectedDemand,
+  forecastMonth,
   fixedCosts,
   ingredientPrice,
-  layoutOf,
   levelOf,
   nextLevelOf,
   suggestOrder,
@@ -59,27 +57,11 @@ export function DeskModal() {
   const { act, close, settleNow, respawn } = useGame.getState()
   const [sure, setSure] = useState(false)
   const view = useMemo(() => {
-    const layout = layoutOf(g)
     const mods = eventMods(g)
-    const cap = capacity(g, layout)
-    const demand = Math.round(expectedDemand(g, layout, mods))
-    const limits: [Bottleneck, number][] = [
-      ['demand', demand],
-      ['seats', cap.seatCap],
-      ['make', cap.makeCap],
-      ['serve', cap.serveCap],
-    ]
-    let tight: Bottleneck = layout.entryOpen ? 'demand' : 'blocked'
-    let served = Infinity
-    for (const [key, value] of limits) {
-      if (value < served) {
-        served = value
-        if (layout.entryOpen) tight = key
-      }
-    }
+    const { cap, demand, tight, served } = forecastMonth(g)
     const plan = g.order.mode === 'auto' ? suggestOrder(g).order : g.order.manual
     const orderCost = INGREDIENTS.reduce((sum, i) => sum + Math.max(0, plan[i.id] ?? 0) * ingredientPrice(g, i.id, mods), 0)
-    return { cap, demand, tight, served: Math.round(served), orderCost }
+    return { cap, demand, tight, served, orderCost }
   }, [g])
   const fixed = fixedCosts(g)
   const lv = levelOf(g)

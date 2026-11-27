@@ -110,6 +110,10 @@ interface Store {
   modal: Modal | null
   target: Target | null
   edit: { held: Held | null } | null
+  /** 할 일 목록에서 직접 고른 할 일의 id. 없으면 맨 위의 할 일을 안내합니다. */
+  track: string | null
+  /** 할 일 패널을 펼쳐 두었는지 */
+  todoOpen: boolean
   toasts: Toast[]
 
   toast(text: string, tone?: Toast['tone']): void
@@ -129,6 +133,8 @@ interface Store {
   open(modal: Modal): void
   close(): void
   setTarget(target: Target | null): void
+  setTrack(id: string | null): void
+  setTodoOpen(open: boolean): void
   interact(): void
   go(next: MapId): void
 
@@ -173,6 +179,9 @@ export const useGame = create<Store>((set, get) => {
     modal: null,
     target: null,
     edit: null,
+    track: null,
+    // 좁은 화면에서는 접어 두고, 지금 할 일 한 줄만 보여 줍니다.
+    todoOpen: typeof window !== 'undefined' && window.innerWidth >= 720,
     toasts: [],
 
     toast(text, tone = 'info') {
@@ -185,9 +194,9 @@ export const useGame = create<Store>((set, get) => {
       const g = rules.newGame(opts)
       spawnInShop(g)
       spawnInTown()
-      set({ g, report: null, screen: 'play', map: 'shop', fade: null, modal: null, target: null, edit: null, toasts: [] })
+      set({ g, report: null, screen: 'play', map: 'shop', fade: null, modal: null, target: null, edit: null, track: null, toasts: [] })
       persist()
-      get().toast(`${g.companyName} 문을 열었어요! 먼저 가게를 한 바퀴 둘러봐요.`, 'good')
+      get().toast(`${g.companyName} 문을 열었어요! '이번 달 할 일'을 위에서부터 따라 해 보세요.`, 'good')
     },
 
     continueSaved() {
@@ -195,7 +204,7 @@ export const useGame = create<Store>((set, get) => {
       if (!data) return
       spawnInShop(data.g)
       spawnInTown()
-      set({ g: data.g, report: data.report, screen: 'play', map: 'shop', fade: null, modal: null, target: null, edit: null, toasts: [] })
+      set({ g: data.g, report: data.report, screen: 'play', map: 'shop', fade: null, modal: null, target: null, edit: null, track: null, toasts: [] })
     },
 
     toTitle() {
@@ -239,7 +248,7 @@ export const useGame = create<Store>((set, get) => {
       const g = clone(cur)
       const before = g.badges.length
       rules.afterReport(g)
-      set({ g, report: null })
+      set({ g, report: null, track: null })
       persist()
       announceBadges(before, g)
       if (g.phase === 'explore') get().toast(`${calendar(g.turn).label}이 시작됐어요.`, 'info')
@@ -274,6 +283,12 @@ export const useGame = create<Store>((set, get) => {
     },
     setTarget(target) {
       if (get().target !== target) set({ target })
+    },
+    setTrack(id) {
+      set({ track: id })
+    },
+    setTodoOpen(open) {
+      set({ todoOpen: open })
     },
     interact() {
       const { target, modal, edit, fade, g } = get()

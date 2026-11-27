@@ -15,6 +15,7 @@ import { analyzeLayout, entryCell, footprint, occupancy, type Cell } from '../en
 import type { GameState, Placed } from '../engine/types'
 import { nearestHotspot, shopCast, shopHotspots, visitorIcon } from './cast'
 import { heldPlaced, heldValid, player, previewLayout, useGame, type Held } from './store'
+import { GuideMark } from './Todo'
 import { frozen, TAN, TargetMark, Walker } from './walk'
 
 const BODY = 0.2
@@ -22,13 +23,16 @@ const BODY = 0.2
 const EDIT_WIDE = 720
 const EDIT_PANEL_W = 296
 const EDIT_PANEL_H = 0.47
+/** 펼쳐 둔 할 일 패널의 너비(px). Todo.tsx의 패널 너비 + 여백 */
+const TODO_PANEL_W = 290
 
 function ShopCamera({ w, h }: { w: number; h: number }) {
   const cur = useRef({ pitch: 0.62, zoom: 1, x: 0, z: 0.5, left: 0, bottom: 0, ready: false })
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   useEffect(() => () => camera.clearViewOffset(), [camera])
   useFrame(({ size }, delta) => {
-    const editing = !!useGame.getState().edit
+    const s = useGame.getState()
+    const editing = !!s.edit
     const k = cur.current.ready ? Math.min(1, delta * 5) : 1
     cur.current.ready = true
     // 평소에는 대표를 따라가며 조금 가까이, 배치 모드에서는 매장 전체를 위에서 봅니다.
@@ -36,7 +40,8 @@ function ShopCamera({ w, h }: { w: number; h: number }) {
     const pitchT = editing ? 0.98 : 0.62
     // 배치 패널이 가리는 만큼(넓은 화면은 왼쪽, 좁은 화면은 아래쪽) 방을 옆으로 비켜 보여 줍니다.
     const wide = size.width >= EDIT_WIDE
-    const leftT = editing && wide ? EDIT_PANEL_W / size.width : 0
+    const todo = !editing && s.todoOpen && s.g?.phase === 'explore'
+    const leftT = wide && (editing || todo) ? (editing ? EDIT_PANEL_W : TODO_PANEL_W) / size.width : 0
     const bottomT = editing && !wide ? EDIT_PANEL_H : 0
     const c = cur.current
     c.pitch += (pitchT - c.pitch) * k
@@ -137,6 +142,7 @@ function Live({ g }: { g: GameState }) {
       {cast.robot && <Character robot position={[cast.robot.x, 0, cast.robot.z]} facing={cast.robot.facing} />}
       <Walker look={g.founder} pose={player.shop} canStand={canStand} onStep={onStep} />
       <TargetMark />
+      <GuideMark spots={spots} map="shop" />
     </>
   )
 }

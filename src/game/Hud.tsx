@@ -7,6 +7,7 @@ import { calendar, levelOf, runway, TOTAL_TURNS } from '../engine/sim/economy'
 import { won } from './fmt'
 import { joy } from './input'
 import { player, useGame } from './store'
+import { TodoPanel } from './Todo'
 
 function Joystick() {
   const base = useRef<HTMLDivElement>(null)
@@ -177,8 +178,9 @@ export function Hud() {
 
         {/* 오른쪽 메뉴 */}
         <div className="relative min-h-0 flex-1">
+          {!edit && <TodoPanel />}
           {!edit && (
-            <div className="pointer-events-auto absolute bottom-20 right-3 top-2.5 flex flex-col flex-wrap-reverse content-start gap-2.5">
+            <div className="pointer-events-auto absolute bottom-20 right-3 top-2.5 flex flex-col flex-wrap-reverse content-start gap-2">
               <DockBtn
                 icon={map === 'shop' ? '🗺️' : '☕'}
                 label={map === 'shop' ? '마을' : '가게'}

@@ -1,6 +1,7 @@
 // 마을(야외 맵). 큰길을 걸어 은행·도매시장·광장에 들르고, 가게 문으로 돌아갑니다.
-import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
+import type * as THREE from 'three'
 import type { Palette } from '../engine/art/palette'
 import { SEASON_LOOK } from '../engine/art/palette'
 import { LabelProjector } from '../engine/scene/labels'
@@ -8,6 +9,7 @@ import { FRONT, spotPoint, Town, TOWN_SPOTS } from '../engine/scene/Town'
 import { seasonOf } from '../engine/sim/economy'
 import { nearestHotspot, type Hotspot } from './cast'
 import { player, useGame } from './store'
+import { GuideMark } from './Todo'
 import { frozen, TAN, TargetMark, Walker } from './walk'
 
 /** 걸어 다닐 수 있는 범위(보도와 찻길) */
@@ -20,16 +22,30 @@ function canStand(x: number, z: number): boolean {
   return !BLOCKS.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)
 }
 
+/** 펼쳐 둔 할 일 패널이 가리는 너비(px)와, 패널이 왼쪽에 붙는 최소 화면 너비. ShopWorld.tsx와 같은 값입니다. */
+const TODO_PANEL_W = 290
+const WIDE = 720
+
 function TownCamera() {
-  const cur = useRef<number | null>(null)
-  useFrame(({ camera, size }, delta) => {
+  const cur = useRef<{ x: number; left: number } | null>(null)
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
+  useEffect(() => () => camera.clearViewOffset(), [camera])
+  useFrame(({ size }, delta) => {
+    const s = useGame.getState()
     const want = Math.min(35, Math.max(-30, player.town.x))
-    cur.current = cur.current === null ? want : cur.current + (want - cur.current) * Math.min(1, delta * 4)
+    // 할 일 패널을 펼쳐 두면 그만큼 마을을 옆으로 비켜 보여 줍니다.
+    const leftT = s.todoOpen && s.g?.phase === 'explore' && size.width >= WIDE ? TODO_PANEL_W / size.width : 0
+    const k = Math.min(1, delta * 4)
+    const c = cur.current ?? (cur.current = { x: want, left: leftT })
+    c.x += (want - c.x) * k
+    c.left += (leftT - c.left) * k
     const pitch = 0.5
     const aspect = size.width / size.height
     const dist = Math.min(40, Math.max(22, 14.5 / (TAN * aspect)))
-    camera.position.set(cur.current, 1.2 + dist * Math.sin(pitch), -1.5 + dist * Math.cos(pitch))
-    camera.lookAt(cur.current, 1.2, -1.5)
+    camera.position.set(c.x, 1.2 + dist * Math.sin(pitch), -1.5 + dist * Math.cos(pitch))
+    camera.lookAt(c.x, 1.2, -1.5)
+    if (c.left > 0.002) camera.setViewOffset(size.width, size.height, (-c.left * size.width) / 2, 0, size.width, size.height)
+    else if (camera.view?.enabled) camera.clearViewOffset()
   })
   return null
 }
@@ -98,6 +114,7 @@ export function TownWorld({ palette }: { palette: Palette }) {
       <Town season={season} palette={palette} shopName={g.companyName} founder={null}>
         <Walker look={g.founder} pose={player.town} canStand={canStand} onStep={onStep} />
         <TargetMark />
+        <GuideMark spots={spots} map="town" />
       </Town>
     </>
   )
