@@ -1,0 +1,13 @@
+import type { BadgeDef } from '../../engine/types'
+
+const item: BadgeDef = {
+  id: 'crisis',
+  name: '분기 위기 돌파',
+  emoji: '🛡️',
+  group: 'challenge',
+  desc: '나쁜 이벤트를 끝까지 버텨 냈어요.',
+  title: '위기를 넘긴',
+  check: (g) => g.stats.crisesSurvived > 0,
+}
+
+export default item

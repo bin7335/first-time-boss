@@ -1,0 +1,13 @@
+import type { BadgeDef } from '../../engine/types'
+
+const item: BadgeDef = {
+  id: 'golden-ratio',
+  name: 'AI-감성 황금비율',
+  emoji: '⚖️',
+  group: 'balance',
+  desc: '황금비율을 6개월 연속 유지했어요.',
+  title: '황금비율을 찾은',
+  check: (g) => g.stats.bestGoldenStreak >= 6,
+}
+
+export default item

@@ -1,0 +1,389 @@
+// 게임 전체가 공유하는 타입. 3D·UI·저장소·데이터 파일이 모두 이 파일만 바라봅니다.
+
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter'
+export type Stock = Record<string, number>
+
+// ───────── 데이터 정의 (src/data/ 아래 1파일 1항목) ─────────
+
+export interface IngredientDef {
+  id: string
+  name: string
+  emoji: string
+  /** 1단위 가격(만원) */
+  unitPrice: number
+  /** true면 월말에 남은 양을 폐기합니다. */
+  perishable: boolean
+  seasonPrice?: Partial<Record<Season, number>>
+}
+
+export interface MenuDef {
+  id: string
+  name: string
+  emoji: string
+  kind: 'drink' | 'dessert'
+  /** 판매가(만원) */
+  price: number
+  recipe: Stock
+  /** 손님이 이 메뉴를 고르는 상대 비중 */
+  appeal: number
+  seasonAppeal?: Partial<Record<Season, number>>
+  /** 0 = 처음부터 보유, 1 이상 = 신메뉴 개발 순서 */
+  unlockOrder: number
+}
+
+export type AnimalKind = 'dog' | 'fox' | 'bear' | 'rabbit' | 'cat' | 'penguin' | 'otter' | 'owl' | 'deer' | 'hamster'
+
+export interface AvatarLook {
+  animal: AnimalKind
+  fur: string
+  accent: string
+  outfit: string
+}
+
+export interface EmployeeDef {
+  id: string
+  name: string
+  role: string
+  look: AvatarLook
+  /** 한 달 제조 처리량(손님 수 기준) */
+  make: number
+  /** 한 달 서빙 처리량(손님 수 기준) */
+  serve: number
+  /** 감성 1-10. 높을수록 신뢰도에 도움 */
+  warmth: number
+  /** 월급(만원) */
+  salary: number
+  personality: string
+  lines: { idle: string[]; tired: string[]; happy: string[] }
+}
+
+export type FurnitureKind =
+  | 'counter'
+  | 'machine'
+  | 'shelf'
+  | 'ceoDesk'
+  | 'sign'
+  | 'table2'
+  | 'table4'
+  | 'sofa'
+  | 'plant'
+  | 'lamp'
+  | 'showcase'
+  | 'restChair'
+
+export interface FurnitureDef {
+  id: string
+  name: string
+  kind: FurnitureKind
+  /** 격자 칸 수(회전 전 기준) */
+  w: number
+  h: number
+  price: number
+  desc: string
+  seats?: number
+  ambience?: number
+  /** 직원 컨디션 월 회복량 */
+  staffRest?: number
+  /** 디저트 메뉴 선호 배수 추가분 */
+  dessertBoost?: number
+  /** 필수 시설: 팔 수 없고 1개는 항상 있어야 합니다. */
+  required?: boolean
+}
+
+export interface AiToolDef {
+  id: string
+  name: string
+  emoji: string
+  /** 설치비(만원, 1회) */
+  install: number
+  /** 월 구독료(만원) */
+  monthly: number
+  make: number
+  serve: number
+  /** 발주 예측 정확도 향상 */
+  forecast?: boolean
+  desc: string
+}
+
+export interface EventEffects {
+  demandMult?: number
+  ingredientPriceMult?: Record<string, number>
+  menuAppealMult?: Record<string, number>
+  /** 영구 월세 배수 */
+  rentMult?: number
+  cashDelta?: number
+  trustDelta?: number
+  awarenessDelta?: number
+}
+
+export interface EventDef {
+  id: string
+  name: string
+  emoji: string
+  desc: string
+  tone: 'good' | 'bad'
+  seasons?: Season[]
+  /** 등장 가능한 난이도 단계(0 초급 - 3 헬) */
+  minTier?: number
+  /** 지속 개월 수 */
+  duration: number
+  weight: number
+  effects: EventEffects
+}
+
+export interface DifficultyDef {
+  id: string
+  tier: number
+  name: string
+  emoji: string
+  concept: string
+  desc: string
+  startCash: number
+  rentMult: number
+  demandMult: number
+  /** 긴급 구제 횟수. null = 무제한 */
+  rescueLimit: number | null
+  eventSeverity: number
+  /** 나쁜 이벤트가 뽑힐 가중치 배수 */
+  badEventBias: number
+  /** 매달 고정비 상승률(헬) */
+  fixedCostCreep: number
+  /** 대출 월 이자율 */
+  loanRate: number
+}
+
+export interface OfficeLevel {
+  name: string
+  w: number
+  h: number
+  rent: number
+  maxStaff: number
+  menuSlots: number
+  expandCost: number
+  ap: number
+}
+
+export interface IndustryDef {
+  id: string
+  name: string
+  emoji: string
+  concept: string
+  desc: string
+  locked: boolean
+  officeLevels?: OfficeLevel[]
+}
+
+export interface BadgeDef {
+  id: string
+  name: string
+  emoji: string
+  group: 'growth' | 'balance' | 'challenge'
+  desc: string
+  /** 성적표에 붙는 칭호 */
+  title: string
+  check: (g: GameState) => boolean
+}
+
+// ───────── 제안(Offer): 싱글의 NPC와 2차 멀티의 다른 플레이어가 같은 틀을 씁니다 ─────────
+
+export type OfferSource = 'npc' | 'player'
+
+interface OfferBase {
+  id: string
+  source: OfferSource
+  fromName: string
+  avatar: AvatarLook
+  message: string
+}
+
+/** 투자: 현금 ↔ 지분 */
+export interface InvestOffer extends OfferBase {
+  kind: 'invest'
+  amount: number
+  equityPercent: number
+}
+
+/** 인력지원: 직원을 n개월 파견 */
+export interface StaffingOffer extends OfferBase {
+  kind: 'staffing'
+  employeeId: string
+  months: number
+  monthlyFee: number
+}
+
+/** 자원 교환: 내가 give를 주고 receive를 받음 */
+export interface SwapOffer extends OfferBase {
+  kind: 'swap'
+  give: { ingredientId: string; qty: number }
+  receive: { ingredientId: string; qty: number }
+}
+
+/** 무역: n개월 납품 계약 */
+export interface TradeOffer extends OfferBase {
+  kind: 'trade'
+  menuId: string
+  qtyPerMonth: number
+  months: number
+  payPerMonth: number
+  penalty: number
+}
+
+export type Offer = InvestOffer | StaffingOffer | SwapOffer | TradeOffer
+export type OfferKind = Offer['kind']
+
+export interface Visitor {
+  id: string
+  type: 'applicant' | 'offer'
+  name: string
+  avatar: AvatarLook
+  /** 면접자일 때 */
+  employeeId?: string
+  offer?: Offer
+  /** 행동력을 써서 이야기를 들었는지 */
+  met: boolean
+}
+
+// ───────── 게임 상태 ─────────
+
+export interface Placed {
+  uid: string
+  defId: string
+  x: number
+  y: number
+  /** 0 = 그대로, 1 = 90도 회전 */
+  rot: 0 | 1
+}
+
+export interface StaffMember {
+  uid: string
+  defId: string
+  condition: number
+  lowStreak: number
+  monthsWorked: number
+  /** 파견 직원이면 남은 개월 수와 월 파견비 */
+  temp?: { monthsLeft: number; monthlyFee: number }
+}
+
+export interface Investor {
+  name: string
+  avatar: AvatarLook
+  source: OfferSource
+  amount: number
+  equityPercent: number
+  turn: number
+}
+
+export interface Contract {
+  id: string
+  fromName: string
+  menuId: string
+  qtyPerMonth: number
+  monthsLeft: number
+  payPerMonth: number
+  penalty: number
+}
+
+export interface ActiveEvent {
+  id: string
+  monthsLeft: number
+}
+
+export type Bottleneck = 'demand' | 'seats' | 'make' | 'serve' | 'blocked'
+
+export interface MonthRecord {
+  turn: number
+  revenue: number
+  contractIncome: number
+  rent: number
+  salaries: number
+  aiFees: number
+  ingredientCost: number
+  wasteValue: number
+  interest: number
+  penalties: number
+  profit: number
+  cashAfter: number
+  demand: number
+  served: number
+  bottleneck: Bottleneck
+  stockoutRatio: number
+  automation: number
+  trust: number
+  regulars: number
+  awareness: number
+  valuation: number
+  serveEff: number
+  makeEff: number
+}
+
+export interface MonthReport extends MonthRecord {
+  trustDelta: number
+  regularsDelta: number
+  sales: { menuId: string; sold: number; wanted: number }[]
+  purchased: Stock
+  wasted: Stock
+  notes: string[]
+  newBadges: string[]
+  golden: boolean
+}
+
+export type Phase = 'explore' | 'settled' | 'rescue' | 'bankrupt' | 'final'
+
+export interface GameStats {
+  hires: number
+  furnitureBought: number
+  aiAdopted: number
+  goldenStreak: number
+  bestGoldenStreak: number
+  crisesSurvived: number
+  everBorrowed: boolean
+  rescuesUsed: number
+}
+
+export interface GameState {
+  version: 1
+  rngState: number
+  nextId: number
+  companyName: string
+  /** 한 줄 IR 소개 (2차 커뮤니티 게시용) */
+  pitchLine: string
+  founder: AvatarLook
+  industryId: string
+  difficultyId: string
+  /** 0부터 시작하는 월 번호. 60이 되면 5년 완주 */
+  turn: number
+  phase: Phase
+  finalSeen: boolean
+  cash: number
+  debt: number
+  /** 대표 지분율(%) */
+  equity: { founder: number }
+  investors: Investor[]
+  valuation: number
+  ap: number
+  officeLevel: number
+  /** 이벤트로 누적된 영구 월세 배수 */
+  rentMult: number
+  awareness: number
+  regulars: number
+  trust: number
+  rdPoints: number
+  quality: number
+  unlockedMenus: string[]
+  activeMenus: string[]
+  stock: Stock
+  order: { mode: 'auto' | 'manual'; manual: Stock }
+  staff: StaffMember[]
+  aiTools: string[]
+  furniture: Placed[]
+  visitors: Visitor[]
+  contracts: Contract[]
+  events: ActiveEvent[]
+  /** 방금 시작되어 아직 알리지 않은 이벤트 id */
+  announce: string | null
+  /** 이번 달 한정 효과 */
+  month: { helped: boolean; promos: number }
+  history: MonthRecord[]
+  badges: { id: string; turn: number }[]
+  stats: GameStats
+}

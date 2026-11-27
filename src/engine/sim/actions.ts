@@ -1,0 +1,442 @@
+// 플레이어(와 봇)가 할 수 있는 모든 행동. 전부 g를 직접 고치는 순수 함수입니다.
+import { aiToolById, difficultyById, employeeById, furnitureById, industryById, INGREDIENTS, MENUS, menuById } from '../../data'
+import type { AvatarLook, GameState, Placed } from '../types'
+import {
+  awardBadges,
+  computeValuation,
+  creditLeft,
+  difficultyOf,
+  levelOf,
+  nextLevelOf,
+  settleMonth,
+  TOTAL_TURNS,
+} from './economy'
+import { canPlace, starterLayout } from './layout'
+import { generateVisitors, rollQuarterEvent } from './visitors'
+
+export type Result = { ok: true; message?: string } | { ok: false; reason: string }
+const ok = (message?: string): Result => ({ ok: true, message })
+const fail = (reason: string): Result => ({ ok: false, reason })
+
+const PROMO_COST = 15
+const RESCUE_BUFFER = 500
+
+function uid(g: GameState, prefix: string): string {
+  g.nextId += 1
+  return `${prefix}${g.nextId}`
+}
+
+function useAp(g: GameState): boolean {
+  if (g.ap <= 0) return false
+  g.ap -= 1
+  return true
+}
+
+const NO_AP = '이번 달 행동력을 다 썼어요. 대표 자리에 앉아 결산해요.'
+
+// ───────── 새 게임 ─────────
+
+export interface NewGameOptions {
+  companyName: string
+  pitchLine: string
+  founder: AvatarLook
+  industryId: string
+  difficultyId: string
+  seed: number
+}
+
+export function newGame(opts: NewGameOptions): GameState {
+  const diff = difficultyById[opts.difficultyId]
+  const lv = industryById[opts.industryId].officeLevels![0]
+  const starters = MENUS.filter((m) => m.unlockOrder === 0).map((m) => m.id)
+  const g: GameState = {
+    version: 1,
+    rngState: opts.seed | 0,
+    nextId: 0,
+    companyName: opts.companyName,
+    pitchLine: opts.pitchLine,
+    founder: opts.founder,
+    industryId: opts.industryId,
+    difficultyId: opts.difficultyId,
+    turn: 0,
+    phase: 'explore',
+    finalSeen: false,
+    cash: diff.startCash,
+    debt: 0,
+    equity: { founder: 100 },
+    investors: [],
+    valuation: 0,
+    ap: lv.ap,
+    officeLevel: 0,
+    rentMult: 1,
+    awareness: 20,
+    regulars: 0,
+    trust: 55,
+    rdPoints: 0,
+    quality: 0,
+    unlockedMenus: starters,
+    activeMenus: starters.slice(0, lv.menuSlots),
+    stock: { bean: 300, tea: 80, flour: 100, milk: 0, butter: 0, fruit: 0 },
+    order: { mode: 'auto', manual: Object.fromEntries(INGREDIENTS.map((i) => [i.id, 0])) },
+    staff: [],
+    aiTools: [],
+    furniture: [],
+    visitors: [],
+    contracts: [],
+    events: [],
+    announce: null,
+    month: { helped: false, promos: 0 },
+    history: [],
+    badges: [],
+    stats: {
+      hires: 0,
+      furnitureBought: 0,
+      aiAdopted: 0,
+      goldenStreak: 0,
+      bestGoldenStreak: 0,
+      crisesSurvived: 0,
+      everBorrowed: false,
+      rescuesUsed: 0,
+    },
+  }
+  g.furniture = starterLayout(lv.w, lv.h, () => uid(g, 'f'))
+  g.valuation = computeValuation(g)
+  generateVisitors(g)
+  return g
+}
+
+// ───────── 행동력을 쓰는 행동 5종 ─────────
+
+export function careStaff(g: GameState, staffUid: string): Result {
+  const s = g.staff.find((x) => x.uid === staffUid)
+  if (!s) return fail('직원을 찾을 수 없어요.')
+  if (s.condition >= 95) return fail('이미 컨디션이 아주 좋아요.')
+  if (!useAp(g)) return fail(NO_AP)
+  s.condition = Math.min(100, s.condition + 30)
+  s.lowStreak = 0
+  return ok(`${employeeById[s.defId].name}에게 커피를 건넸어요. 컨디션 +30`)
+}
+
+export function developMenu(g: GameState): Result {
+  if (!useAp(g)) return fail(NO_AP)
+  g.rdPoints += 1
+  if (g.rdPoints % 2 !== 0) return ok('신메뉴를 연구했어요. 한 번 더 하면 결과가 나와요.')
+  const next = MENUS.filter((m) => !g.unlockedMenus.includes(m.id)).sort((a, b) => a.unlockOrder - b.unlockOrder)[0]
+  if (next) {
+    g.unlockedMenus.push(next.id)
+    if (g.activeMenus.length < levelOf(g).menuSlots) g.activeMenus.push(next.id)
+    return ok(`신메뉴 완성! ${next.emoji} ${next.name}`)
+  }
+  g.quality = Math.min(0.3, Math.round((g.quality + 0.03) * 100) / 100)
+  return ok('레시피를 다듬어 품질이 올랐어요. 판매가 +3%')
+}
+
+export function promote(g: GameState): Result {
+  if (g.cash < PROMO_COST) return fail(`홍보비 ${PROMO_COST}만원이 부족해요.`)
+  if (!useAp(g)) return fail(NO_AP)
+  g.cash -= PROMO_COST
+  const gain = Math.round(9 * (1 - g.awareness / 140) * 10) / 10
+  g.awareness = Math.min(120, Math.round((g.awareness + gain) * 10) / 10)
+  g.month.promos += 1
+  return ok(`전단지를 돌렸어요. 인지도 +${gain} (홍보비 ${PROMO_COST}만원)`)
+}
+
+export function helpServing(g: GameState): Result {
+  if (g.month.helped) return fail('이번 달에는 이미 서빙을 돕고 있어요.')
+  if (!useAp(g)) return fail(NO_AP)
+  g.month.helped = true
+  return ok('이번 달은 대표가 직접 서빙을 도와요. 서빙 처리량과 신뢰도가 올라요.')
+}
+
+export function meetVisitor(g: GameState, visitorId: string): Result {
+  const v = g.visitors.find((x) => x.id === visitorId)
+  if (!v) return fail('방문자가 이미 돌아갔어요.')
+  if (v.met) return ok()
+  if (!useAp(g)) return fail(NO_AP)
+  v.met = true
+  return ok()
+}
+
+// ───────── 방문자 응답 ─────────
+
+function removeVisitor(g: GameState, visitorId: string) {
+  g.visitors = g.visitors.filter((v) => v.id !== visitorId)
+}
+
+export function dismissVisitor(g: GameState, visitorId: string): Result {
+  removeVisitor(g, visitorId)
+  return ok('정중히 돌려보냈어요.')
+}
+
+export function hireApplicant(g: GameState, visitorId: string): Result {
+  const v = g.visitors.find((x) => x.id === visitorId)
+  if (!v || v.type !== 'applicant' || !v.employeeId) return fail('면접자가 없어요.')
+  if (!v.met) return fail('먼저 이야기를 나눠 보세요.')
+  if (g.staff.filter((s) => !s.temp).length >= levelOf(g).maxStaff) return fail('직원 정원이 찼어요. 매장을 넓히면 더 뽑을 수 있어요.')
+  g.staff.push({ uid: uid(g, 's'), defId: v.employeeId, condition: 80, lowStreak: 0, monthsWorked: 0 })
+  g.stats.hires += 1
+  removeVisitor(g, visitorId)
+  awardBadges(g)
+  return ok(`${v.name}이(가) 새 식구가 됐어요!`)
+}
+
+export function acceptOffer(g: GameState, visitorId: string): Result {
+  const v = g.visitors.find((x) => x.id === visitorId)
+  const offer = v?.offer
+  if (!v || !offer) return fail('제안이 없어요.')
+  if (!v.met) return fail('먼저 이야기를 나눠 보세요.')
+  let message = ''
+  switch (offer.kind) {
+    case 'invest': {
+      g.cash += offer.amount
+      g.equity.founder = Math.round(g.equity.founder * (1 - offer.equityPercent / 100) * 10) / 10
+      g.investors.push({
+        name: offer.fromName,
+        avatar: offer.avatar,
+        source: offer.source,
+        amount: offer.amount,
+        equityPercent: offer.equityPercent,
+        turn: g.turn,
+      })
+      message = `투자금 ${offer.amount.toLocaleString()}만원이 들어왔어요. 내 지분은 ${g.equity.founder}%가 됐어요.`
+      break
+    }
+    case 'staffing': {
+      if (g.staff.length >= levelOf(g).maxStaff + 1) return fail('더 받을 자리가 없어요.')
+      if (g.staff.some((s) => s.defId === offer.employeeId)) return fail('이미 함께 일하고 있어요.')
+      g.staff.push({
+        uid: uid(g, 's'),
+        defId: offer.employeeId,
+        condition: 85,
+        lowStreak: 0,
+        monthsWorked: 0,
+        temp: { monthsLeft: offer.months, monthlyFee: offer.monthlyFee },
+      })
+      message = `${employeeById[offer.employeeId].name}이(가) ${offer.months}개월 동안 도와주러 왔어요.`
+      break
+    }
+    case 'swap': {
+      if ((g.stock[offer.give.ingredientId] ?? 0) < offer.give.qty) return fail('내줄 재료가 모자라요.')
+      g.stock[offer.give.ingredientId] -= offer.give.qty
+      g.stock[offer.receive.ingredientId] = (g.stock[offer.receive.ingredientId] ?? 0) + offer.receive.qty
+      message = '재료를 맞바꿨어요.'
+      break
+    }
+    case 'trade': {
+      if (!g.unlockedMenus.includes(offer.menuId)) return fail('아직 만들 줄 모르는 메뉴예요.')
+      g.contracts.push({
+        id: offer.id,
+        fromName: offer.fromName,
+        menuId: offer.menuId,
+        qtyPerMonth: offer.qtyPerMonth,
+        monthsLeft: offer.months,
+        payPerMonth: offer.payPerMonth,
+        penalty: offer.penalty,
+      })
+      message = `납품 계약을 맺었어요. ${menuById[offer.menuId].name} 재료를 넉넉히 준비해 두세요.`
+      break
+    }
+  }
+  removeVisitor(g, visitorId)
+  awardBadges(g)
+  return ok(message)
+}
+
+export function fireStaff(g: GameState, staffUid: string): Result {
+  const s = g.staff.find((x) => x.uid === staffUid)
+  if (!s) return fail('직원을 찾을 수 없어요.')
+  g.staff = g.staff.filter((x) => x.uid !== staffUid)
+  return ok(`${employeeById[s.defId].name}와(과) 작별했어요.`)
+}
+
+// ───────── 무료 행동: 가구·AI 도구·메뉴·발주·확장·대출 ─────────
+
+export function buyFurniture(g: GameState, defId: string, x: number, y: number, rot: 0 | 1): Result {
+  const def = furnitureById[defId]
+  const lv = levelOf(g)
+  if (g.cash < def.price) return fail('현금이 모자라요.')
+  const placed: Placed = { uid: uid(g, 'f'), defId, x, y, rot }
+  if (!canPlace(lv.w, lv.h, g.furniture, placed)) return fail('여기에는 놓을 수 없어요.')
+  g.cash -= def.price
+  g.furniture.push(placed)
+  g.stats.furnitureBought += 1
+  awardBadges(g)
+  return ok(`${def.name}을(를) 들여놨어요.`)
+}
+
+export function moveFurniture(g: GameState, furnitureUid: string, x: number, y: number, rot: 0 | 1): Result {
+  const cur = g.furniture.find((f) => f.uid === furnitureUid)
+  const lv = levelOf(g)
+  if (!cur) return fail('가구를 찾을 수 없어요.')
+  const next: Placed = { ...cur, x, y, rot }
+  if (!canPlace(lv.w, lv.h, g.furniture, next)) return fail('여기에는 놓을 수 없어요.')
+  cur.x = x
+  cur.y = y
+  cur.rot = rot
+  return ok()
+}
+
+export function sellFurniture(g: GameState, furnitureUid: string): Result {
+  const cur = g.furniture.find((f) => f.uid === furnitureUid)
+  if (!cur) return fail('가구를 찾을 수 없어요.')
+  const def = furnitureById[cur.defId]
+  if (def.required && g.furniture.filter((f) => f.defId === cur.defId).length <= 1) {
+    return fail(`${def.name}은(는) 꼭 하나는 있어야 해요.`)
+  }
+  const refund = Math.floor(def.price / 2)
+  g.cash += refund
+  g.furniture = g.furniture.filter((f) => f.uid !== furnitureUid)
+  return ok(`${def.name}을(를) 팔았어요. +${refund}만원`)
+}
+
+export function buyAiTool(g: GameState, toolId: string): Result {
+  const def = aiToolById[toolId]
+  if (g.aiTools.includes(toolId)) return fail('이미 쓰고 있어요.')
+  if (g.cash < def.install) return fail('설치비가 모자라요.')
+  g.cash -= def.install
+  g.aiTools.push(toolId)
+  g.stats.aiAdopted += 1
+  awardBadges(g)
+  return ok(`${def.name} 도입! 매달 구독료 ${def.monthly}만원이 나가요.`)
+}
+
+export function cancelAiTool(g: GameState, toolId: string): Result {
+  if (!g.aiTools.includes(toolId)) return fail('쓰고 있지 않아요.')
+  g.aiTools = g.aiTools.filter((id) => id !== toolId)
+  return ok(`${aiToolById[toolId].name} 구독을 해지했어요.`)
+}
+
+export function toggleMenu(g: GameState, menuId: string): Result {
+  if (!g.unlockedMenus.includes(menuId)) return fail('아직 개발하지 않은 메뉴예요.')
+  if (g.activeMenus.includes(menuId)) {
+    if (g.activeMenus.length <= 1) return fail('메뉴가 하나는 있어야 해요.')
+    g.activeMenus = g.activeMenus.filter((id) => id !== menuId)
+    return ok()
+  }
+  if (g.activeMenus.length >= levelOf(g).menuSlots) return fail('메뉴판이 꽉 찼어요. 다른 메뉴를 먼저 내려 주세요.')
+  g.activeMenus.push(menuId)
+  return ok()
+}
+
+export function setOrderMode(g: GameState, mode: 'auto' | 'manual', seed?: Record<string, number>): Result {
+  g.order.mode = mode
+  if (mode === 'manual' && seed) g.order.manual = { ...seed }
+  return ok()
+}
+
+export function setManualOrder(g: GameState, ingredientId: string, qty: number): Result {
+  g.order.manual[ingredientId] = Math.max(0, Math.round(qty))
+  return ok()
+}
+
+export function expandOffice(g: GameState): Result {
+  const next = nextLevelOf(g)
+  if (!next) return fail('이미 가장 큰 매장이에요.')
+  if (g.cash < next.expandCost) return fail(`확장 비용 ${next.expandCost.toLocaleString()}만원이 필요해요.`)
+  const before = levelOf(g)
+  g.cash -= next.expandCost
+  g.officeLevel += 1
+  // 문이 가운데 아래에 있으므로, 기존 가구를 문 기준으로 같은 자리에 오도록 옮깁니다(새 공간은 뒤쪽·양옆에 생김).
+  const dx = Math.floor((next.w - before.w) / 2)
+  const dy = next.h - before.h
+  g.furniture = g.furniture.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy }))
+  g.ap += Math.max(0, next.ap - before.ap)
+  awardBadges(g)
+  return ok(`${next.name}(으)로 넓혔어요! 가구를 다시 배치해 보세요.`)
+}
+
+export function borrow(g: GameState, amount: number): Result {
+  if (amount <= 0) return fail('금액을 확인해 주세요.')
+  if (amount > creditLeft(g)) return fail('대출 한도를 넘었어요.')
+  g.cash += amount
+  g.debt += amount
+  g.stats.everBorrowed = true
+  return ok(`${amount.toLocaleString()}만원을 빌렸어요. 갚을 때까지 매달 이자가 나가요.`)
+}
+
+export function repay(g: GameState, amount: number): Result {
+  const pay = Math.min(amount, g.debt, Math.max(0, Math.floor(g.cash)))
+  if (pay <= 0) return fail('갚을 수 있는 돈이 없어요.')
+  g.cash -= pay
+  g.debt -= pay
+  return ok(`${pay.toLocaleString()}만원을 갚았어요.`)
+}
+
+// ───────── 결산과 달 넘기기 ─────────
+
+export function settle(g: GameState) {
+  return settleMonth(g)
+}
+
+export function rescueAmount(g: GameState): number {
+  return Math.ceil((Math.max(0, -g.cash) + RESCUE_BUFFER) / 50) * 50
+}
+
+/** 긴급 투자를 받을 때 내줘야 하는 지분(%) — 급한 쪽이 불리합니다. */
+export function rescueEquity(g: GameState): number {
+  const amount = rescueAmount(g)
+  const base = Math.max(g.valuation, amount * 2)
+  return Math.min(45, Math.max(8, Math.round((amount / (base + amount)) * 130 * 10) / 10))
+}
+
+export function canRescue(g: GameState): boolean {
+  const limit = difficultyOf(g).rescueLimit
+  return limit === null || g.stats.rescuesUsed < limit
+}
+
+/** 결산 보고서를 닫은 뒤: 현금이 바닥났으면 구제 또는 폐업, 아니면 다음 달로. */
+export function afterReport(g: GameState): void {
+  if (g.cash < 0) {
+    g.phase = canRescue(g) ? 'rescue' : 'bankrupt'
+    return
+  }
+  advanceMonth(g)
+}
+
+export function rescueByLoan(g: GameState): Result {
+  if (g.phase !== 'rescue') return fail('지금은 쓸 수 없어요.')
+  const amount = rescueAmount(g)
+  g.cash += amount
+  g.debt += amount
+  g.stats.everBorrowed = true
+  g.stats.rescuesUsed += 1
+  advanceMonth(g)
+  return ok(`긴급 대출 ${amount.toLocaleString()}만원을 받았어요.`)
+}
+
+export function rescueByInvestment(g: GameState): Result {
+  if (g.phase !== 'rescue') return fail('지금은 쓸 수 없어요.')
+  const amount = rescueAmount(g)
+  const equityPercent = rescueEquity(g)
+  g.cash += amount
+  g.equity.founder = Math.round(g.equity.founder * (1 - equityPercent / 100) * 10) / 10
+  g.investors.push({
+    name: '긴급 엔젤 투자자',
+    avatar: { animal: 'owl', fur: '#b9a48c', accent: '#f6ead9', outfit: '#5b6b8c' },
+    source: 'npc',
+    amount,
+    equityPercent,
+    turn: g.turn,
+  })
+  g.stats.rescuesUsed += 1
+  advanceMonth(g)
+  return ok(`긴급 투자 ${amount.toLocaleString()}만원을 받았어요. 내 지분은 ${g.equity.founder}%가 됐어요.`)
+}
+
+export function advanceMonth(g: GameState): void {
+  g.turn += 1
+  g.ap = levelOf(g).ap
+  g.month = { helped: false, promos: 0 }
+  g.announce = null
+  if (g.turn % 3 === 0) rollQuarterEvent(g)
+  generateVisitors(g)
+  g.valuation = computeValuation(g)
+  awardBadges(g)
+  g.phase = g.turn === TOTAL_TURNS && !g.finalSeen ? 'final' : 'explore'
+}
+
+/** 5년 성적표를 본 뒤 기록을 유지한 채 계속 운영합니다. */
+export function continueEndless(g: GameState): void {
+  g.finalSeen = true
+  g.phase = 'explore'
+}

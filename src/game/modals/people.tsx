@@ -1,0 +1,248 @@
+// 사람과 만나는 창: 직원 · 방문자(면접자, 제안을 들고 온 손님)
+import { useEffect, useState } from 'react'
+import { Btn, Chip } from '../../components/kit'
+import { employeeById, ingredientById, menuById } from '../../data'
+import { acceptOffer, careStaff, dismissVisitor, fireStaff, hireApplicant, meetVisitor } from '../../engine/sim/actions'
+import { levelOf } from '../../engine/sim/economy'
+import { describeOffer, OFFER_LABEL } from '../../engine/sim/visitors'
+import type { EmployeeDef, GameState, Offer } from '../../engine/types'
+import { won } from '../fmt'
+import { useGame } from '../store'
+import { Box, Head, Meter, Row, Sheet, Term } from '../ui'
+
+const close = () => useGame.getState().close()
+
+function Skills({ def }: { def: EmployeeDef }) {
+  return (
+    <div className="grid grid-cols-3 gap-1.5 text-center">
+      <div className="rounded-xl bg-cream px-2 py-1.5">
+        <div className="text-[10px] font-bold text-ink-soft">☕ 제조</div>
+        <div className="font-display text-base">{def.make}</div>
+      </div>
+      <div className="rounded-xl bg-cream px-2 py-1.5">
+        <div className="text-[10px] font-bold text-ink-soft">🍽️ 서빙</div>
+        <div className="font-display text-base">{def.serve}</div>
+      </div>
+      <div className="rounded-xl bg-cream px-2 py-1.5">
+        <div className="text-[10px] font-bold text-ink-soft">💛 감성</div>
+        <div className="font-display text-base">{def.warmth}/10</div>
+      </div>
+    </div>
+  )
+}
+
+// ───────── 직원 ─────────
+
+export function StaffModal({ uid }: { uid: string }) {
+  const g = useGame((s) => s.g)!
+  const act = useGame((s) => s.act)
+  const [sure, setSure] = useState(false)
+  const member = g.staff.find((s) => s.uid === uid)
+  useEffect(() => {
+    if (!member) close()
+  }, [member])
+  if (!member) return null
+  const def = employeeById[member.defId]
+  const c = member.condition
+  const pool = c < 40 ? def.lines.tired : c >= 80 ? def.lines.happy : def.lines.idle
+  const line = pool[g.turn % pool.length]
+  const tone = c < 40 ? 'rose' : c < 70 ? 'sun' : 'leaf'
+  return (
+    <Sheet
+      icon="🧑‍🍳"
+      title={def.name}
+      sub={`${def.role} · ${def.personality}${member.temp ? ` · 파견 ${member.temp.monthsLeft}개월 남음` : ` · 함께한 지 ${member.monthsWorked}개월`}`}
+      onClose={close}
+    >
+      <Box className="mb-2 font-display">“{line}”</Box>
+      <Skills def={def} />
+      <div className="mt-1 text-xs text-ink-soft">숫자는 한 달에 맡을 수 있는 손님 수예요. 컨디션이 낮으면 그만큼 줄어요.</div>
+
+      <Head>컨디션</Head>
+      <Box>
+        <div className="flex items-center gap-2">
+          <div className="flex-1">
+            <Meter value={c} max={100} tone={tone} />
+          </div>
+          <span className="w-10 text-right font-display">{Math.round(c)}</span>
+        </div>
+        <div className="mt-1 text-xs text-ink-soft">
+          {c < 40
+            ? '많이 지쳤어요. 이대로 두면 그만둘 수 있어요.'
+            : c < 70
+              ? '조금 피곤해 보여요. 휴게 의자를 두면 매달 조금씩 회복돼요.'
+              : '기운이 넘쳐요!'}
+        </div>
+        <Row label="월급" value={member.temp ? `파견비 월 ${won(member.temp.monthlyFee)}` : `월 ${won(def.salary)}`} />
+      </Box>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Btn tone="primary" disabled={g.ap <= 0 || c >= 95} onClick={() => act((s) => careStaff(s, uid))}>
+          ☕ 커피 건네기
+        </Btn>
+        <Chip tone="accent">행동력 1</Chip>
+        <Chip>컨디션 +30</Chip>
+        <span className="ml-auto" />
+        {sure ? (
+          <>
+            <Btn
+              size="sm"
+              onClick={() => {
+                if (act((s) => fireStaff(s, uid)).ok) close()
+              }}
+            >
+              네, 작별할게요
+            </Btn>
+            <Btn size="sm" tone="ghost" onClick={() => setSure(false)}>
+              아니요
+            </Btn>
+          </>
+        ) : (
+          <Btn size="sm" tone="ghost" onClick={() => setSure(true)}>
+            작별하기
+          </Btn>
+        )}
+      </div>
+    </Sheet>
+  )
+}
+
+// ───────── 방문자 ─────────
+
+function OfferDetail({ g, offer }: { g: GameState; offer: Offer }) {
+  switch (offer.kind) {
+    case 'invest': {
+      const after = Math.round(g.equity.founder * (1 - offer.equityPercent / 100) * 10) / 10
+      return (
+        <>
+          <Row label="받는 돈" value={`+${won(offer.amount)}`} tone="good" />
+          <Row label={<Term k="equity">내주는 지분</Term>} value={`${offer.equityPercent}%`} tone="bad" />
+          <Row label="내 지분" value={`${g.equity.founder}% → ${after}%`} strong />
+          <div className="mt-1 text-xs text-ink-soft">
+            이자도 갚을 필요도 없지만, 회사의 일부가 투자자 것이 돼요(<Term k="dilution" />). 성적표의 ‘내 몫’은 기업가치 × 내 지분이에요.
+          </div>
+        </>
+      )
+    }
+    case 'staffing': {
+      const def = employeeById[offer.employeeId]
+      return (
+        <>
+          <Skills def={def} />
+          <Row label="기간" value={`${offer.months}개월`} />
+          <Row label="파견비" value={`월 ${won(offer.monthlyFee)}`} tone="bad" />
+          <div className="mt-1 text-xs text-ink-soft">정원과 상관없이 한 명 더 받을 수 있어요. 기간이 끝나면 돌아가요.</div>
+        </>
+      )
+    }
+    case 'swap': {
+      const give = ingredientById[offer.give.ingredientId]
+      const get = ingredientById[offer.receive.ingredientId]
+      const have = Math.round(g.stock[give.id] ?? 0)
+      return (
+        <>
+          <Row label="내가 주는 것" value={`${give.emoji} ${give.name} ${offer.give.qty}`} tone="bad" />
+          <Row label="내가 받는 것" value={`${get.emoji} ${get.name} ${offer.receive.qty}`} tone="good" />
+          <Row label={`지금 창고의 ${give.name}`} value={have} tone={have < offer.give.qty ? 'bad' : undefined} />
+          <div className="mt-1 text-xs text-ink-soft">남는 재료를 모자란 재료로 바꾸면 폐기도 줄고 품절도 막아요.</div>
+        </>
+      )
+    }
+    case 'trade': {
+      const menu = menuById[offer.menuId]
+      const known = g.unlockedMenus.includes(offer.menuId)
+      return (
+        <>
+          <Row label="납품할 것" value={`${menu.emoji} ${menu.name} 월 ${offer.qtyPerMonth}개`} />
+          <Row label="기간" value={`${offer.months}개월`} />
+          <Row label="받는 돈" value={`월 +${won(offer.payPerMonth)}`} tone="good" />
+          <Row label="못 지키면" value={`위약금 ${won(offer.penalty)}`} tone="bad" />
+          <div className="mt-1 text-xs text-ink-soft">
+            {known
+              ? '손님 장사와 별개로 매달 들어오는 돈이에요. 대신 그만큼 재료를 더 준비해야 해요.'
+              : '아직 개발하지 않은 메뉴라 지금은 계약할 수 없어요.'}
+          </div>
+        </>
+      )
+    }
+  }
+}
+
+export function VisitorModal({ vid }: { vid: string }) {
+  const g = useGame((s) => s.g)!
+  const act = useGame((s) => s.act)
+  const v = g.visitors.find((x) => x.id === vid)
+  useEffect(() => {
+    if (!v) close()
+  }, [v])
+  if (!v) return null
+  const done = (fn: (s: GameState) => ReturnType<typeof dismissVisitor>) => {
+    if (act(fn).ok) close()
+  }
+  const emp = v.type === 'applicant' && v.employeeId ? employeeById[v.employeeId] : null
+  const kind = v.offer ? OFFER_LABEL[v.offer.kind] : '면접'
+  const hired = g.staff.filter((s) => !s.temp).length
+  const lv = levelOf(g)
+
+  if (!v.met) {
+    return (
+      <Sheet icon={emp ? '📝' : '💬'} title={v.name} sub={emp ? '일하고 싶어서 찾아왔어요' : `${kind}을 들고 찾아왔어요`} onClose={close}>
+        <Box>이야기를 들어 봐야 자세한 조건을 알 수 있어요. 이번 달에 만나지 않으면 다음 달에는 돌아가요.</Box>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Btn tone="primary" disabled={g.ap <= 0} onClick={() => act((s) => meetVisitor(s, vid), true)}>
+            💬 말 걸기
+          </Btn>
+          <Chip tone="accent">행동력 1</Chip>
+          {g.ap <= 0 && <span className="text-xs text-rose">행동력이 없어요.</span>}
+          <Btn size="sm" tone="ghost" className="ml-auto" onClick={() => done((s) => dismissVisitor(s, vid))}>
+            그냥 돌려보내기
+          </Btn>
+        </div>
+      </Sheet>
+    )
+  }
+
+  if (emp) {
+    const full = hired >= lv.maxStaff
+    return (
+      <Sheet icon="📝" title={`${emp.name} · 면접`} sub={`${emp.role} · ${emp.personality}`} onClose={close}>
+        <Box className="mb-2 font-display">“{emp.lines.idle[0]}”</Box>
+        <Skills def={emp} />
+        <Box className="mt-2">
+          <Row label="월급 (매달 고정비)" value={`월 ${won(emp.salary)}`} tone="bad" />
+          <Row label="직원 정원" value={`${hired}/${lv.maxStaff}명`} tone={full ? 'bad' : undefined} />
+          <div className="mt-1 text-xs text-ink-soft">
+            사람이 많을수록 따뜻한 가게가 되지만 <Term k="fixedCost">고정비</Term>가 늘어요. 감성이 높은 직원은 <Term k="trust" />를 올려 줘요.
+          </div>
+        </Box>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Btn tone="primary" disabled={full} onClick={() => done((s) => hireApplicant(s, vid))}>
+            🤝 함께 일해요
+          </Btn>
+          {full && <span className="text-xs text-rose">정원이 찼어요. 매장을 넓히면 더 뽑을 수 있어요.</span>}
+          <Btn size="sm" tone="ghost" className="ml-auto" onClick={() => done((s) => dismissVisitor(s, vid))}>
+            다음 기회에
+          </Btn>
+        </div>
+      </Sheet>
+    )
+  }
+
+  const offer = v.offer!
+  return (
+    <Sheet icon="💬" title={`${v.name} · ${kind}`} sub={describeOffer(offer)} onClose={close}>
+      <Box className="mb-2 font-display">“{offer.message}”</Box>
+      <Box>
+        <OfferDetail g={g} offer={offer} />
+      </Box>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Btn tone="primary" onClick={() => done((s) => acceptOffer(s, vid))}>
+          ✔ 받아들이기
+        </Btn>
+        <Btn size="sm" tone="ghost" className="ml-auto" onClick={() => done((s) => dismissVisitor(s, vid))}>
+          정중히 거절하기
+        </Btn>
+      </div>
+    </Sheet>
+  )
+}

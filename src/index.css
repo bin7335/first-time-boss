@@ -1,0 +1,67 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-display: 'Jua', 'Pretendard Variable', Pretendard, system-ui, sans-serif;
+  --font-sans:
+    'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic',
+    'Noto Sans KR', system-ui, sans-serif;
+
+  --color-ink: #5b4636;
+  --color-ink-soft: #927a66;
+  --color-paper: #fffaf0;
+  --color-cream: #fbeed6;
+  --color-line: #ead6b5;
+  /* 강조색은 매장 색 조합에 따라 바뀝니다(루트 요소의 --accent). */
+  --color-accent: var(--accent, #ee8c6e);
+  --color-accent-deep: var(--accent-deep, #cf6f52);
+  --color-leaf: #7fbf92;
+  --color-leaf-deep: #5da474;
+  --color-sun: #f6c85f;
+  --color-sky: #8fc3e6;
+  --color-rose: #e9788a;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  background: #fdf3e2;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* 스크롤바를 얇고 부드럽게 */
+.soft-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
+}
+
+@keyframes pop-in {
+  from {
+    transform: translateY(10px) scale(0.96);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.pop-in {
+  animation: pop-in 0.22s ease-out both;
+}

@@ -1,0 +1,377 @@
+// 게임 화면 전체가 바라보는 상태 저장소.
+// 규칙(engine/sim/actions.ts)은 상태를 직접 고치는 순수 함수이므로, 여기서 복사본에 적용한 뒤 통째로 갈아 끼우고 자동 저장합니다.
+import { create } from 'zustand'
+import { localSave, type SaveData } from '../adapters/storage'
+import { badgeById, furnitureById } from '../data'
+import { cellToWorld, worldToCell } from '../engine/scene/coords'
+import { FRONT } from '../engine/scene/Town'
+import * as rules from '../engine/sim/actions'
+import type { NewGameOptions, Result } from '../engine/sim/actions'
+import { calendar, levelOf } from '../engine/sim/economy'
+import { canPlace, entryCell, footprint, occupancy } from '../engine/sim/layout'
+import type { GameState, MonthReport, Placed } from '../engine/types'
+
+export type MapId = 'shop' | 'town'
+
+export type Modal =
+  | { id: 'order'; from?: 'market' }
+  | { id: 'menu' }
+  | { id: 'finance' }
+  | { id: 'badges' }
+  | { id: 'ai' }
+  | { id: 'desk' }
+  | { id: 'bank' }
+  | { id: 'board' }
+  | { id: 'system' }
+  | { id: 'staff'; uid: string }
+  | { id: 'visitor'; vid: string }
+
+/** 지금 [E]로 할 수 있는 일 */
+export interface Target {
+  id: string
+  label: string
+  /** 드는 행동력 */
+  ap?: number
+  note?: string
+  disabled?: boolean
+  /** 표식을 띄울 3D 위치 */
+  pos: [number, number, number]
+  run: () => void
+}
+
+/** 배치 모드에서 손에 든 가구 */
+export interface Held {
+  /** 이미 있던 가구면 그 uid, 새로 사는 가구면 없음 */
+  uid?: string
+  defId: string
+  rot: 0 | 1
+  x: number
+  y: number
+  /** 집은 칸과 가구 기준 칸의 차이 */
+  ox: number
+  oy: number
+}
+
+export interface Toast {
+  id: number
+  text: string
+  tone: 'good' | 'bad' | 'info'
+}
+
+/** 플레이어 위치는 매 프레임 바뀌므로 저장소 밖에 둡니다(화면 다시 그리기를 일으키지 않도록). */
+export const player = {
+  shop: { x: 0, z: 0, facing: Math.PI },
+  town: { x: 0, z: FRONT + 1.5, facing: 0 },
+}
+
+function spawnInShop(g: GameState) {
+  const lv = levelOf(g)
+  const e = entryCell(lv.w, lv.h)
+  const [x, z] = cellToWorld(lv.w, lv.h, e.x, e.y)
+  player.shop = { x, z, facing: Math.PI }
+}
+
+function spawnInTown() {
+  player.town = { x: 0, z: FRONT + 1.5, facing: 0 }
+}
+
+export function heldPlaced(held: Held): Placed {
+  return { uid: held.uid ?? '__new', defId: held.defId, x: held.x, y: held.y, rot: held.rot }
+}
+
+export function heldValid(g: GameState, held: Held): boolean {
+  const lv = levelOf(g)
+  return canPlace(lv.w, lv.h, g.furniture, heldPlaced(held))
+}
+
+/** 손에 든 가구를 그 자리에 놓았다고 쳤을 때의 배치 */
+export function previewLayout(g: GameState, held: Held): Placed[] {
+  return [...g.furniture.filter((p) => p.uid !== held.uid), heldPlaced(held)]
+}
+
+function clampHeld(g: GameState, held: Held): Held {
+  const lv = levelOf(g)
+  const r = footprint(heldPlaced(held))
+  return {
+    ...held,
+    x: Math.min(lv.w - r.w, Math.max(0, held.x)),
+    y: Math.min(lv.h - r.h, Math.max(0, held.y)),
+  }
+}
+
+interface Store {
+  screen: 'title' | 'play'
+  g: GameState | null
+  report: MonthReport | null
+  /** 이어하기용 저장 데이터(시작 화면 표시용) */
+  saved: SaveData | null
+  map: MapId
+  fade: MapId | null
+  modal: Modal | null
+  target: Target | null
+  edit: { held: Held | null } | null
+  toasts: Toast[]
+
+  toast(text: string, tone?: Toast['tone']): void
+  startNew(opts: NewGameOptions): void
+  continueSaved(): void
+  toTitle(): void
+  eraseSave(): void
+
+  /** 규칙 함수 하나를 실행합니다. 실패하면 이유를, 성공하면 결과 문구를 알림으로 띄웁니다. */
+  act(fn: (g: GameState) => Result, quiet?: boolean): Result
+  settleNow(): void
+  nextMonth(): void
+  rescue(kind: 'loan' | 'invest'): void
+  endless(): void
+  respawn(): void
+
+  open(modal: Modal): void
+  close(): void
+  setTarget(target: Target | null): void
+  interact(): void
+  go(next: MapId): void
+
+  enterEdit(): void
+  exitEdit(): void
+  holdNew(defId: string): void
+  pickAt(cx: number, cy: number): void
+  moveHeld(cx: number, cy: number): void
+  rotateHeld(): void
+  placeHeld(): void
+  sellHeld(): void
+  dropHeld(): void
+}
+
+let toastSeq = 0
+const clone = (g: GameState): GameState => structuredClone(g)
+
+export const useGame = create<Store>((set, get) => {
+  const persist = () => {
+    const { g, report } = get()
+    if (g) {
+      const data = { g, report, savedAt: Date.now() }
+      localSave.save(data)
+      set({ saved: data })
+    }
+  }
+
+  const announceBadges = (before: number, g: GameState) => {
+    for (const b of g.badges.slice(before)) {
+      const def = badgeById[b.id]
+      if (def) get().toast(`${def.emoji} 뱃지 획득! ${def.name}`, 'good')
+    }
+  }
+
+  return {
+    screen: 'title',
+    g: null,
+    report: null,
+    saved: localSave.load(),
+    map: 'shop',
+    fade: null,
+    modal: null,
+    target: null,
+    edit: null,
+    toasts: [],
+
+    toast(text, tone = 'info') {
+      const id = ++toastSeq
+      set((s) => ({ toasts: [...s.toasts.slice(-3), { id, text, tone }] }))
+      window.setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), 3400)
+    },
+
+    startNew(opts) {
+      const g = rules.newGame(opts)
+      spawnInShop(g)
+      spawnInTown()
+      set({ g, report: null, screen: 'play', map: 'shop', fade: null, modal: null, target: null, edit: null, toasts: [] })
+      persist()
+      get().toast(`${g.companyName} 문을 열었어요! 먼저 가게를 한 바퀴 둘러봐요.`, 'good')
+    },
+
+    continueSaved() {
+      const data = localSave.load()
+      if (!data) return
+      spawnInShop(data.g)
+      spawnInTown()
+      set({ g: data.g, report: data.report, screen: 'play', map: 'shop', fade: null, modal: null, target: null, edit: null, toasts: [] })
+    },
+
+    toTitle() {
+      set({ screen: 'title', modal: null, target: null, edit: null, saved: localSave.load() })
+    },
+
+    eraseSave() {
+      localSave.clear()
+      set({ saved: null, g: null, report: null, screen: 'title', modal: null, target: null, edit: null })
+    },
+
+    act(fn, quiet = false) {
+      const cur = get().g
+      if (!cur) return { ok: false, reason: '진행 중인 게임이 없어요.' }
+      const g = clone(cur)
+      const before = g.badges.length
+      const result = fn(g)
+      if (!result.ok) {
+        get().toast(result.reason, 'bad')
+        return result
+      }
+      set({ g })
+      persist()
+      if (result.message && !quiet) get().toast(result.message, 'good')
+      announceBadges(before, g)
+      return result
+    },
+
+    settleNow() {
+      const cur = get().g
+      if (!cur || cur.phase !== 'explore') return
+      const g = clone(cur)
+      const report = rules.settle(g)
+      set({ g, report, modal: null, edit: null, target: null })
+      persist()
+    },
+
+    nextMonth() {
+      const cur = get().g
+      if (!cur || cur.phase !== 'settled') return
+      const g = clone(cur)
+      const before = g.badges.length
+      rules.afterReport(g)
+      set({ g, report: null })
+      persist()
+      announceBadges(before, g)
+      if (g.phase === 'explore') get().toast(`${calendar(g.turn).label}이 시작됐어요.`, 'info')
+    },
+
+    rescue(kind) {
+      const result = get().act(kind === 'loan' ? rules.rescueByLoan : rules.rescueByInvestment)
+      if (result.ok) {
+        const g = get().g
+        if (g?.phase === 'explore') get().toast(`${calendar(g.turn).label}이 시작됐어요.`, 'info')
+      }
+    },
+
+    endless() {
+      get().act((g) => {
+        rules.continueEndless(g)
+        return { ok: true, message: '5년을 넘겼어요! 이제부터는 자유롭게 운영해요.' }
+      })
+    },
+
+    respawn() {
+      const g = get().g
+      if (g) spawnInShop(g)
+    },
+
+    open(modal) {
+      if (get().g?.phase !== 'explore') return
+      set({ modal, edit: null, target: null })
+    },
+    close() {
+      set({ modal: null })
+    },
+    setTarget(target) {
+      if (get().target !== target) set({ target })
+    },
+    interact() {
+      const { target, modal, edit, fade, g } = get()
+      if (!target || modal || edit || fade || g?.phase !== 'explore' || g.announce) return
+      if (target.disabled) return
+      target.run()
+    },
+
+    go(next) {
+      const { map, fade, g } = get()
+      if (!g || next === map || fade) return
+      set({ fade: next, target: null, modal: null, edit: null })
+      window.setTimeout(() => {
+        if (next === 'shop') spawnInShop(g)
+        else spawnInTown()
+        set({ map: next })
+        window.setTimeout(() => set({ fade: null }), 160)
+      }, 260)
+    },
+
+    enterEdit() {
+      const { map, g } = get()
+      if (!g || g.phase !== 'explore') return
+      if (map !== 'shop') {
+        get().toast('가구 배치는 가게 안에서 할 수 있어요.', 'info')
+        return
+      }
+      set({ edit: { held: null }, modal: null, target: null })
+    },
+
+    exitEdit() {
+      const g = get().g
+      set({ edit: null })
+      if (!g) return
+      // 가구가 대표가 서 있던 칸을 덮었으면 문 앞으로 옮깁니다.
+      const lv = levelOf(g)
+      const cell = worldToCell(lv.w, lv.h, player.shop.x, player.shop.z)
+      const inside = cell.x >= 0 && cell.y >= 0 && cell.x < lv.w && cell.y < lv.h
+      if (!inside || occupancy(lv.w, lv.h, g.furniture)[cell.y * lv.w + cell.x] !== -1) spawnInShop(g)
+    },
+
+    holdNew(defId) {
+      const { g, edit } = get()
+      if (!g || !edit) return
+      const def = furnitureById[defId]
+      if (g.cash < def.price) {
+        get().toast('현금이 모자라요.', 'bad')
+        return
+      }
+      const lv = levelOf(g)
+      const held = clampHeld(g, { defId, rot: 0, x: Math.floor(lv.w / 2) - 1, y: Math.floor(lv.h / 2), ox: 0, oy: 0 })
+      set({ edit: { held } })
+    },
+
+    pickAt(cx, cy) {
+      const { g, edit } = get()
+      if (!g || !edit) return
+      const lv = levelOf(g)
+      if (cx < 0 || cy < 0 || cx >= lv.w || cy >= lv.h) return
+      const idx = occupancy(lv.w, lv.h, g.furniture)[cy * lv.w + cx]
+      if (idx < 0) return
+      const p = g.furniture[idx]
+      set({ edit: { held: { uid: p.uid, defId: p.defId, rot: p.rot, x: p.x, y: p.y, ox: cx - p.x, oy: cy - p.y } } })
+    },
+
+    moveHeld(cx, cy) {
+      const { g, edit } = get()
+      if (!g || !edit?.held) return
+      const next = clampHeld(g, { ...edit.held, x: cx - edit.held.ox, y: cy - edit.held.oy })
+      if (next.x !== edit.held.x || next.y !== edit.held.y) set({ edit: { held: next } })
+    },
+
+    rotateHeld() {
+      const { g, edit } = get()
+      if (!g || !edit?.held) return
+      const rot: 0 | 1 = edit.held.rot === 0 ? 1 : 0
+      set({ edit: { held: clampHeld(g, { ...edit.held, rot, ox: 0, oy: 0 }) } })
+    },
+
+    placeHeld() {
+      const { g, edit } = get()
+      const held = edit?.held
+      if (!g || !held) return
+      const result = held.uid
+        ? get().act((s) => rules.moveFurniture(s, held.uid!, held.x, held.y, held.rot), true)
+        : get().act((s) => rules.buyFurniture(s, held.defId, held.x, held.y, held.rot))
+      if (result.ok) set({ edit: { held: null } })
+    },
+
+    sellHeld() {
+      const held = get().edit?.held
+      if (!held?.uid) return
+      const result = get().act((s) => rules.sellFurniture(s, held.uid!))
+      if (result.ok) set({ edit: { held: null } })
+    },
+
+    dropHeld() {
+      if (get().edit) set({ edit: { held: null } })
+    },
+  }
+})
