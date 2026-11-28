@@ -25,6 +25,7 @@ npm install
 npm run dev      # 개발 서버
 npm test         # 규칙(시뮬레이션) 테스트
 npm run sim      # 난이도별 생존율 밸런스 확인
+npm run golden   # 규칙·데이터를 일부러 바꿨을 때 결과 기록 새로 만들기
 npm run build    # 타입 검사 + 배포용 빌드(dist/)
 npm run lint     # oxlint
 ```
