@@ -2,9 +2,10 @@
 // 게임 상태에서 바로 뽑아내는 순수 계산이라, 상태가 바뀌면 그대로 다시 부르면 됩니다.
 import { employeeById, furnitureById } from '../data'
 import { FOUNDER_LOOKS, type Mood } from '../engine/art/animals'
+import { josa } from '../engine/josa'
 import { cellToWorld, placedCenter } from '../engine/scene/coords'
-import { promote, developMenu, helpServing } from '../engine/sim/actions'
 import { layoutOf, levelOf } from '../engine/sim/economy'
+import { ENERGY_COST, PROMO_COST } from '../engine/sim/energy'
 import { entryCell, footprint, occupancy, type Cell } from '../engine/sim/layout'
 import type { AvatarLook, FurnitureKind, GameState, Placed, StaffMember, Visitor } from '../engine/types'
 import { useGame, type Target } from './store'
@@ -73,16 +74,16 @@ export function shopCast(g: GameState): Cast {
   // 문 앞 통로는 비워 둡니다.
   for (let dy = 0; dy <= 2; dy++) taken.add((entry.y - dy) * w + entry.x)
 
-  /** (cx, cy) 칸에서 가장 가까운 빈 칸 */
-  const freeNear = (cx: number, cy: number, minDist = 0): Cell | null => {
+  /** (cx, cy) 칸에서 가장 가까운 빈 칸. extra는 칸마다 더하는 벌점(피하고 싶은 자리), Infinity면 그 칸은 쓰지 않습니다. */
+  const freeNear = (cx: number, cy: number, extra?: (x: number, y: number) => number): Cell | null => {
     let best: Cell | null = null
     let bestD = Infinity
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const i = y * w + x
         if (occ[i] !== -1 || taken.has(i)) continue
-        const d = Math.hypot(x - cx, y - cy)
-        if (d < minDist || d >= bestD) continue
+        const d = Math.hypot(x - cx, y - cy) + (extra ? extra(x, y) : 0)
+        if (d >= bestD) continue
         best = { x, y }
         bestD = d
       }
@@ -116,7 +117,9 @@ export function shopCast(g: GameState): Cast {
     } else {
       const post = (def.make >= def.serve ? machine : counter) ?? machine ?? counter
       const [cx, cy] = post ? centerCell(post) : [w / 2, h / 2]
-      const cell = freeNear(cx, cy)
+      // 가구 뒤(화면 안쪽)에 서면 가구에 가려지니 옆자리를 먼저, 그다음 앞자리를 고릅니다.
+      const r = post ? footprint(post) : null
+      const cell = freeNear(cx, cy, (_, y) => (!r ? 0 : y < r.y ? 3 : y >= r.y + r.h ? 0.6 : 0))
       if (cell) {
         const [px, pz] = post ? placedCenter(w, h, post) : [0, 0]
         stand = standAt(cell, px, pz)
@@ -138,12 +141,14 @@ export function shopCast(g: GameState): Cast {
 
   // ── 방문자: 문 안쪽에서 기다립니다 ──
   const visitors: Cast['visitors'] = []
-  for (const visitor of g.visitors) {
-    const cell = freeNear(entry.x, entry.y - 1, 1)
-    if (!cell) continue
+  g.visitors.forEach((visitor, i) => {
+    // 문 바로 옆은 '마을로 나가기' 표식과 겹치니, 두 칸 넘게 옆으로 비켜서 기다립니다(왼쪽·오른쪽 번갈아).
+    const side = i % 2 === 0 ? -1 : 1
+    const cell = freeNear(entry.x + side * 3, entry.y - 1, (x) => (Math.abs(x - entry.x) < 2 ? Infinity : 0))
+    if (!cell) return
     const [x, z] = cellToWorld(w, h, cell.x, cell.y)
     visitors.push({ visitor, stand: { x, z, facing: x > 0 ? -0.4 : 0.4 } })
-  }
+  })
 
   // ── 서빙 로봇 ──
   let robot: Stand | null = null
@@ -214,7 +219,7 @@ export function shopHotspots(g: GameState, cast: Cast): Hotspot[] {
       reach: 1.15,
       target: {
         id: 'staff:' + member.uid,
-        label: `${def.name}와(과) 이야기하기`,
+        label: `${josa(def.name, '과', '와')} 이야기하기`,
         pos: [stand.x, stand.seatY ? 1.55 : 1.75, stand.z],
         run: () => api().open({ id: 'staff', uid: member.uid }),
       },
@@ -238,24 +243,24 @@ export function shopHotspots(g: GameState, cast: Cast): Hotspot[] {
 
   for (const p of g.furniture) {
     const def = furnitureById[p.defId]
-    let action: Pick<Target, 'label' | 'ap' | 'note' | 'disabled' | 'run'> | null = null
+    let action: Pick<Target, 'label' | 'energy' | 'note' | 'disabled' | 'run'> | null = null
     switch (def.kind) {
       case 'ceoDesk':
         action = { label: '대표 자리에 앉기', note: '계획·결산', run: () => api().open({ id: 'desk' }) }
         break
       case 'machine':
-        action = { label: '신메뉴 연구하기', ap: 1, run: () => api().act(developMenu) }
+        action = { label: '신메뉴 연구하기', energy: ENERGY_COST.develop, note: '미니게임', run: () => api().play('menu') }
         break
       case 'counter':
         action = g.month.helped
           ? { label: '이번 달은 서빙을 돕는 중이에요', disabled: true, run: () => {} }
-          : { label: '직접 서빙 돕기', ap: 1, run: () => api().act(helpServing) }
+          : { label: '직접 서빙 돕기', energy: ENERGY_COST.serve, note: '미니게임', run: () => api().play('serve') }
         break
       case 'shelf':
         action = { label: '재료 창고 열기', note: '발주', run: () => api().open({ id: 'order' }) }
         break
       case 'sign':
-        action = { label: '전단지 돌리기', ap: 1, note: '15만', run: () => api().act(promote) }
+        action = { label: '전단지 돌리기', energy: ENERGY_COST.promo, note: `${PROMO_COST}만 · 퀴즈`, run: () => api().play('promo') }
         break
       case 'showcase':
         action = { label: '메뉴판 바꾸기', run: () => api().open({ id: 'menu' }) }

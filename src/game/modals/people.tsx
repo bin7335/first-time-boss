@@ -2,15 +2,26 @@
 import { useEffect, useState } from 'react'
 import { Btn, Chip } from '../../components/kit'
 import { employeeById, ingredientById, menuById } from '../../data'
-import { acceptOffer, careStaff, dismissVisitor, fireStaff, hireApplicant, meetVisitor } from '../../engine/sim/actions'
-import { levelOf } from '../../engine/sim/economy'
+import { acceptOffer, dismissVisitor, fireStaff, hireApplicant, meetVisitor } from '../../engine/sim/actions'
+import { GRADE_LABEL, PLAY, rewardText } from '../../engine/sim/play'
+import { fixedCosts, forecastMonth, levelOf } from '../../engine/sim/economy'
+import { ENERGY_COST } from '../../engine/sim/energy'
 import { describeOffer, OFFER_LABEL } from '../../engine/sim/visitors'
-import type { EmployeeDef, GameState, Offer } from '../../engine/types'
-import { won } from '../fmt'
+import type { Bottleneck, EmployeeDef, GameState, Offer } from '../../engine/types'
+import { josa, won } from '../fmt'
 import { useGame } from '../store'
 import { Box, Head, Meter, Row, Sheet, Term } from '../ui'
 
 const close = () => useGame.getState().close()
+
+/** 채용해도 손님이 늘지 않을 때, 지금 정말 막히는 곳을 알려 주는 말 */
+const HIRE_HINT: Record<Bottleneck, string> = {
+  demand: '지금 막히는 곳은 일손이 아니라 손님 수예요. 홍보로 손님을 먼저 늘리는 게 좋아요.',
+  seats: '지금 막히는 곳은 일손이 아니라 좌석이에요. 테이블을 먼저 늘리는 게 좋아요.',
+  blocked: '입구 길이 막혀 있어요. 가구 배치부터 손봐야 해요.',
+  make: '이 직원의 특기가 지금 막히는 곳(만드는 손)과 달라요.',
+  serve: '이 직원의 특기가 지금 막히는 곳(서빙)과 달라요.',
+}
 
 function Skills({ def }: { def: EmployeeDef }) {
   return (
@@ -73,15 +84,21 @@ export function StaffModal({ uid }: { uid: string }) {
               ? '조금 피곤해 보여요. 휴게 의자를 두면 매달 조금씩 회복돼요.'
               : '기운이 넘쳐요!'}
         </div>
-        <Row label="월급" value={member.temp ? `파견비 월 ${won(member.temp.monthlyFee)}` : `월 ${won(def.salary)}`} />
+        <Row
+          label="월급"
+          value={member.temp ? `파견비 월 ${won(member.temp.monthlyFee)}` : `월 ${won(def.salary * (member.salaryMult ?? 1))}`}
+        />
       </Box>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Btn tone="primary" disabled={g.ap <= 0 || c >= 95} onClick={() => act((s) => careStaff(s, uid))}>
+        <Btn tone="primary" disabled={g.energy < ENERGY_COST.care || c >= 95} onClick={() => useGame.getState().play('care', uid)}>
           ☕ 커피 건네기
         </Btn>
-        <Chip tone="accent">행동력 1</Chip>
-        <Chip>컨디션 +30</Chip>
+        <Chip tone="accent">행동력 {ENERGY_COST.care}</Chip>
+        <Chip>
+          컨디션 +{PLAY.care.poor.condition}-{PLAY.care.great.condition}
+        </Chip>
+        <Chip tone="leaf">카드 뒤집기</Chip>
         <span className="ml-auto" />
         {sure ? (
           <>
@@ -119,7 +136,9 @@ function OfferDetail({ g, offer }: { g: GameState; offer: Offer }) {
           <Row label={<Term k="equity">내주는 지분</Term>} value={`${offer.equityPercent}%`} tone="bad" />
           <Row label="내 지분" value={`${g.equity.founder}% → ${after}%`} strong />
           <div className="mt-1 text-xs text-ink-soft">
-            이자도 갚을 필요도 없지만, 회사의 일부가 투자자 것이 돼요(<Term k="dilution" />). 성적표의 ‘내 몫’은 기업가치 × 내 지분이에요.
+            이자도 갚을 필요도 없지만, 회사의 일부가 투자자 것이 돼요(
+            <Term k="dilution" />
+            ). 성적표의 ‘내 몫’은 기업가치 × 내 지분이에요.
           </div>
         </>
       )
@@ -186,14 +205,14 @@ export function VisitorModal({ vid }: { vid: string }) {
 
   if (!v.met) {
     return (
-      <Sheet icon={emp ? '📝' : '💬'} title={v.name} sub={emp ? '일하고 싶어서 찾아왔어요' : `${kind}을 들고 찾아왔어요`} onClose={close}>
+      <Sheet icon={emp ? '📝' : '💬'} title={v.name} sub={emp ? '일하고 싶어서 찾아왔어요' : `${josa(kind, '을', '를')} 들고 찾아왔어요`} onClose={close}>
         <Box>이야기를 들어 봐야 자세한 조건을 알 수 있어요. 이번 달에 만나지 않으면 다음 달에는 돌아가요.</Box>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Btn tone="primary" disabled={g.ap <= 0} onClick={() => act((s) => meetVisitor(s, vid), true)}>
+          <Btn tone="primary" disabled={g.energy < ENERGY_COST.meet} onClick={() => act((s) => meetVisitor(s, vid), true)}>
             💬 말 걸기
           </Btn>
-          <Chip tone="accent">행동력 1</Chip>
-          {g.ap <= 0 && <span className="text-xs text-rose">행동력이 없어요.</span>}
+          <Chip tone="accent">행동력 {ENERGY_COST.meet}</Chip>
+          {g.energy < ENERGY_COST.meet && <span className="text-xs text-rose">행동력이 모자라요.</span>}
           <Btn size="sm" tone="ghost" className="ml-auto" onClick={() => done((s) => dismissVisitor(s, vid))}>
             그냥 돌려보내기
           </Btn>
@@ -204,20 +223,65 @@ export function VisitorModal({ vid }: { vid: string }) {
 
   if (emp) {
     const full = hired >= lv.maxStaff
+    const terms = PLAY.interview[v.interview ?? 'poor']
+    const play = useGame.getState().play
+    // 복사본에 미리 채용해 보고, 이번 달 예상 손님과 고정비가 어떻게 달라지는지 봅니다.
+    const now = forecastMonth(g)
+    const probe = structuredClone(g)
+    const after = hireApplicant(probe, vid).ok ? forecastMonth(probe) : null
+    const more = after ? after.served - now.served : 0
+    const costUp = after ? fixedCosts(probe).total - fixedCosts(g).total : 0
     return (
       <Sheet icon="📝" title={`${emp.name} · 면접`} sub={`${emp.role} · ${emp.personality}`} onClose={close}>
         <Box className="mb-2 font-display">“{emp.lines.idle[0]}”</Box>
         <Skills def={emp} />
         <Box className="mt-2">
-          <Row label="월급 (매달 고정비)" value={`월 ${won(emp.salary)}`} tone="bad" />
+          <Row label="월급 (매달 고정비)" value={`월 ${won(emp.salary * terms.salaryMult)}`} tone="bad" />
+          <Row label="첫 컨디션" value={terms.condition} tone={v.interview && v.interview !== 'poor' ? 'good' : undefined} />
           <Row label="직원 정원" value={`${hired}/${lv.maxStaff}명`} tone={full ? 'bad' : undefined} />
           <div className="mt-1 text-xs text-ink-soft">
-            사람이 많을수록 따뜻한 가게가 되지만 <Term k="fixedCost">고정비</Term>가 늘어요. 감성이 높은 직원은 <Term k="trust" />를 올려 줘요.
+            사람이 많을수록 따뜻한 가게가 되지만 <Term k="fixedCost">고정비</Term>가 늘어요. 감성이 높은 직원은 <Term k="trust" />를 올려
+            줘요.
           </div>
         </Box>
+        {after && (
+          <Box className="mt-2">
+            <div className={more > 0 ? 'font-display text-leaf-deep' : 'font-display text-rose'}>
+              {more > 0 ? '📈 지금 일손이 필요해요' : '🤔 지금은 일손이 충분해요'}
+            </div>
+            <div className="text-xs text-ink-soft">
+              {more > 0
+                ? `채용하면 이번 달 예상 손님이 ${now.served.toLocaleString()}명 → ${after.served.toLocaleString()}명으로 늘어요.`
+                : `채용해도 이번 달 예상 손님은 ${now.served.toLocaleString()}명 그대로예요. ${HIRE_HINT[now.tight]}`}{' '}
+              매달 나가는 돈은 {won(costUp)} 늘어요.
+            </div>
+          </Box>
+        )}
+        {v.interview ? (
+          <Box className="mt-2">
+            <div className="font-display">
+              🎤 면접 결과 · {GRADE_LABEL[v.interview].emoji} {GRADE_LABEL[v.interview].name}
+            </div>
+            <div className="text-xs text-ink-soft">{rewardText('interview', v.interview)} 조건으로 함께할 수 있어요.</div>
+          </Box>
+        ) : (
+          <Box className="mt-2 text-xs text-ink-soft">
+            🎤 면접을 보면 서로를 더 잘 알 수 있어요. 잘 보면 첫 컨디션이 높아지고 월급도 조금 아낄 수 있어요. 행동력은 들지 않아요.
+          </Box>
+        )}
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Btn tone="primary" disabled={full} onClick={() => done((s) => hireApplicant(s, vid))}>
-            🤝 함께 일해요
+          {!v.interview && (
+            <Btn tone="primary" onClick={() => play('interview', vid)}>
+              🎤 면접 보기
+            </Btn>
+          )}
+          <Btn
+            tone={v.interview ? 'primary' : 'soft'}
+            size={v.interview ? 'md' : 'sm'}
+            disabled={full}
+            onClick={() => done((s) => hireApplicant(s, vid))}
+          >
+            {v.interview ? '🤝 함께 일해요' : '면접 없이 바로 채용'}
           </Btn>
           {full && <span className="text-xs text-rose">정원이 찼어요. 매장을 넓히면 더 뽑을 수 있어요.</span>}
           <Btn size="sm" tone="ghost" className="ml-auto" onClick={() => done((s) => dismissVisitor(s, vid))}>

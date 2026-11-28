@@ -9,6 +9,7 @@ import * as rules from '../engine/sim/actions'
 import type { NewGameOptions, Result } from '../engine/sim/actions'
 import { calendar, levelOf } from '../engine/sim/economy'
 import { canPlace, entryCell, footprint, occupancy } from '../engine/sim/layout'
+import type { PlayKind } from '../engine/sim/play'
 import type { GameState, MonthReport, Placed } from '../engine/types'
 
 export type MapId = 'shop' | 'town'
@@ -25,13 +26,15 @@ export type Modal =
   | { id: 'system' }
   | { id: 'staff'; uid: string }
   | { id: 'visitor'; vid: string }
+  /** 미니게임. vid는 면접을 볼 방문자, 또는 커피를 건넬 직원 */
+  | { id: 'play'; kind: PlayKind; vid?: string }
 
 /** 지금 [E]로 할 수 있는 일 */
 export interface Target {
   id: string
   label: string
   /** 드는 행동력 */
-  ap?: number
+  energy?: number
   note?: string
   disabled?: boolean
   /** 표식을 띄울 3D 위치 */
@@ -131,6 +134,8 @@ interface Store {
   respawn(): void
 
   open(modal: Modal): void
+  /** 행동에 딸린 미니게임 창을 엽니다. 지금 그 행동을 할 수 없으면 이유만 알려 줍니다. */
+  play(kind: PlayKind, vid?: string): void
   close(): void
   setTarget(target: Target | null): void
   setTrack(id: string | null): void
@@ -204,7 +209,18 @@ export const useGame = create<Store>((set, get) => {
       if (!data) return
       spawnInShop(data.g)
       spawnInTown()
-      set({ g: data.g, report: data.report, screen: 'play', map: 'shop', fade: null, modal: null, target: null, edit: null, track: null, toasts: [] })
+      set({
+        g: data.g,
+        report: data.report,
+        screen: 'play',
+        map: 'shop',
+        fade: null,
+        modal: null,
+        target: null,
+        edit: null,
+        track: null,
+        toasts: [],
+      })
     },
 
     toTitle() {
@@ -277,6 +293,27 @@ export const useGame = create<Store>((set, get) => {
     open(modal) {
       if (get().g?.phase !== 'explore') return
       set({ modal, edit: null, target: null })
+    },
+    play(kind, vid) {
+      const cur = get().g
+      if (!cur || cur.phase !== 'explore') return
+      // 복사본에 미리 해 보고, 안 되는 행동이면 게임을 시작하지 않습니다.
+      const probe = clone(cur)
+      const dry =
+        kind === 'serve'
+          ? rules.helpServing(probe)
+          : kind === 'menu'
+            ? rules.developMenu(probe)
+            : kind === 'promo'
+              ? rules.promote(probe)
+              : kind === 'care'
+                ? rules.careStaff(probe, vid ?? '')
+                : rules.interviewApplicant(probe, vid ?? '', 'poor')
+      if (!dry.ok) {
+        get().toast(dry.reason, 'bad')
+        return
+      }
+      set({ modal: { id: 'play', kind, vid }, edit: null, target: null })
     },
     close() {
       set({ modal: null })

@@ -1,9 +1,10 @@
 // 게임 화면 위에 얹히는 정보: 날짜·돈·행동력, 메뉴 버튼, [E] 안내, 조이스틱, 알림.
 import { useEffect, useRef, useState } from 'react'
-import { ApPips, Chip, cx, DockBtn, Stat } from '../components/kit'
+import { Chip, cx, DockBtn, EnergyBar, Stat } from '../components/kit'
 import { eventById } from '../data'
 import { TOWN_SPOTS } from '../engine/scene/Town'
 import { calendar, levelOf, runway, TOTAL_TURNS } from '../engine/sim/economy'
+import { canStillAct } from '../engine/sim/energy'
 import { won } from './fmt'
 import { joy } from './input'
 import { player, useGame } from './store'
@@ -101,6 +102,20 @@ function useNearSpot(active: boolean): string {
   return name
 }
 
+/** 좁은 화면(휴대폰·작은 창)인지. 좁으면 오른쪽 메뉴 버튼을 하나로 접습니다. */
+const NARROW = '(max-width: 719px), (max-height: 480px)'
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(NARROW)
+    const on = () => setNarrow(mq.matches)
+    on()
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return narrow
+}
+
 export function Hud() {
   const g = useGame((s) => s.g)!
   const map = useGame((s) => s.map)
@@ -113,12 +128,25 @@ export function Hud() {
   const interact = useGame((s) => s.interact)
   const [touch] = useState(() => window.matchMedia('(pointer: coarse)').matches)
   const near = useNearSpot(map === 'town')
+  const narrow = useNarrow()
+  const [more, setMore] = useState(false)
 
   const cal = calendar(g.turn)
   const lv = levelOf(g)
   const left = runway(g)
   const waiting = g.visitors.filter((v) => !v.met).length
   const quiet = !!edit || !!modal || g.phase !== 'explore' || !!g.announce
+  const dockRest = (
+    <>
+      {map === 'shop' && <DockBtn icon="🪑" label="배치" onClick={enterEdit} />}
+      <DockBtn icon="📦" label="발주" onClick={() => open({ id: 'order' })} />
+      <DockBtn icon="📋" label="메뉴" onClick={() => open({ id: 'menu' })} />
+      <DockBtn icon="🤖" label="AI 도구" onClick={() => open({ id: 'ai' })} badge={g.aiTools.length || undefined} />
+      <DockBtn icon="📊" label="재무" onClick={() => open({ id: 'finance' })} />
+      <DockBtn icon="🏅" label="뱃지" onClick={() => open({ id: 'badges' })} badge={g.badges.length || undefined} />
+      <DockBtn icon="⚙️" label="설정" onClick={() => open({ id: 'system' })} />
+    </>
+  )
 
   return (
     <>
@@ -145,7 +173,7 @@ export function Hud() {
             <Stat icon="🏢" label="기업가치" value={won(g.valuation)} onClick={() => open({ id: 'finance' })} />
           </div>
           <div className="pointer-events-auto ml-auto">
-            <ApPips ap={g.ap} max={Math.max(lv.ap, g.ap)} />
+            <EnergyBar energy={g.energy} max={Math.max(lv.energy, g.energy)} />
           </div>
         </div>
 
@@ -186,13 +214,20 @@ export function Hud() {
                 label={map === 'shop' ? '마을' : '가게'}
                 onClick={() => go(map === 'shop' ? 'town' : 'shop')}
               />
-              {map === 'shop' && <DockBtn icon="🪑" label="배치" onClick={enterEdit} />}
-              <DockBtn icon="📦" label="발주" onClick={() => open({ id: 'order' })} />
-              <DockBtn icon="📋" label="메뉴" onClick={() => open({ id: 'menu' })} />
-              <DockBtn icon="🤖" label="AI 도구" onClick={() => open({ id: 'ai' })} badge={g.aiTools.length || undefined} />
-              <DockBtn icon="📊" label="재무" onClick={() => open({ id: 'finance' })} />
-              <DockBtn icon="🏅" label="뱃지" onClick={() => open({ id: 'badges' })} badge={g.badges.length || undefined} />
-              <DockBtn icon="⚙️" label="설정" onClick={() => open({ id: 'system' })} />
+              {narrow ? (
+                <DockBtn icon={more ? '✖️' : '☰'} label={more ? '닫기' : '더보기'} active={more} onClick={() => setMore(!more)} />
+              ) : (
+                dockRest
+              )}
+            </div>
+          )}
+          {/* 좁은 화면: 나머지 버튼은 '더보기'를 눌렀을 때만 펼칩니다. 하나를 고르면 다시 접혀요. */}
+          {!edit && narrow && more && (
+            <div
+              onClick={() => setMore(false)}
+              className="pop-in pointer-events-auto absolute right-[82px] top-2.5 grid grid-cols-3 gap-2 rounded-3xl border-2 border-line bg-paper/90 p-2 shadow-[0_4px_0_0_rgba(91,70,54,0.12)]"
+            >
+              {dockRest}
             </div>
           )}
         </div>
@@ -207,13 +242,13 @@ export function Hud() {
             touch ? 'left-36 min-[720px]:left-0' : 'left-0',
           )}
         >
-          {g.ap === 0 && (
+          {!canStillAct(g) && (
             <button
               type="button"
               onClick={() => open({ id: 'desk' })}
               className="pointer-events-auto cursor-pointer rounded-full border-2 border-leaf-deep bg-leaf px-4 py-1.5 font-display text-sm text-white shadow-[0_3px_0_0_var(--color-leaf-deep)]"
             >
-              행동력을 다 썼어요 · 결산하러 가기 →
+              {g.energy === 0 ? '행동력을 다 썼어요' : '남은 행동력으로 할 일이 없어요'} · 결산하러 가기 →
             </button>
           )}
           {target ? (
@@ -227,7 +262,7 @@ export function Hud() {
             >
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink font-display text-white">E</span>
               <span className="font-display text-base">{target.label}</span>
-              {target.ap ? <Chip tone="accent">행동력 {target.ap}</Chip> : null}
+              {target.energy ? <Chip tone="accent">행동력 {target.energy}</Chip> : null}
               {target.note ? <Chip>{target.note}</Chip> : null}
             </button>
           ) : (

@@ -3,7 +3,7 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Group, OrthographicCamera } from 'three'
-import { ApPips, Btn, Chip, DockBtn, Panel, Stat } from '../components/kit'
+import { Btn, Chip, DockBtn, EnergyBar, Panel, Stat } from '../components/kit'
 import { EMPLOYEES, furnitureById, industryById } from '../data'
 import { FOUNDER_LOOKS, type Mood } from '../engine/art/animals'
 import { PALETTES, SEASON_LOOK, type Palette } from '../engine/art/palette'
@@ -414,7 +414,7 @@ export default function DesignDemo() {
         <Stat icon="💛" label="신뢰도" value="55" />
         <Stat icon="🏢" label="기업가치" value="3,000만" />
         <div className="pointer-events-auto ml-auto">
-          <ApPips ap={2} max={3} />
+          <EnergyBar energy={70} max={100} />
         </div>
       </div>
 
@@ -455,7 +455,7 @@ export default function DesignDemo() {
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink font-display text-white">E</span>
           <span className="font-display text-base">{map === 'shop' ? '라떼에게 커피 건네기' : spot.action}</span>
           {map === 'shop' || ['bank', 'market', 'plaza'].includes(spot.kind) ? (
-            <Chip tone="accent">행동력 1</Chip>
+            <Chip tone="accent">행동력 15</Chip>
           ) : spot.locked ? (
             <Chip>준비 중</Chip>
           ) : null}

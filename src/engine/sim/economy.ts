@@ -21,6 +21,7 @@ import type {
   Season,
   Stock,
 } from '../types'
+import { josa } from '../josa'
 import { analyzeLayout, type LayoutAnalysis } from './layout'
 import { rand } from './rng'
 
@@ -139,7 +140,7 @@ export function capacity(g: GameState, layout: LayoutAnalysis): Capacity {
     aiMake += aiToolById[id].make
     aiServe += aiToolById[id].serve
   }
-  const help = g.month.helped ? HELP_SERVE : 0
+  const help = g.month.helped ? HELP_SERVE + (g.month.serveBonus ?? 0) : 0
   const human = humanMake + humanServe
   const ai = aiMake + aiServe
   return {
@@ -224,7 +225,7 @@ export function fixedCosts(g: GameState): FixedCosts {
   const up = creep(g)
   const rent = levelOf(g).rent * diff.rentMult * g.rentMult * up
   let salaries = 0
-  for (const s of g.staff) salaries += s.temp ? s.temp.monthlyFee : employeeById[s.defId].salary * up
+  for (const s of g.staff) salaries += s.temp ? s.temp.monthlyFee : employeeById[s.defId].salary * (s.salaryMult ?? 1) * up
   let aiFees = 0
   for (const id of g.aiTools) aiFees += aiToolById[id].monthly * up
   const interest = g.debt * diff.loanRate
@@ -471,7 +472,7 @@ export function settleMonth(g: GameState): MonthReport {
     if (s.temp) {
       s.temp.monthsLeft -= 1
       if (s.temp.monthsLeft <= 0) {
-        notes.push(`파견 온 ${def.name}이(가) 계약을 마치고 돌아갔어요.`)
+        notes.push(`파견 온 ${josa(def.name, '이', '가')} 계약을 마치고 돌아갔어요.`)
         continue
       }
       stay.push(s)
@@ -479,7 +480,7 @@ export function settleMonth(g: GameState): MonthReport {
     }
     s.lowStreak = s.condition < 20 ? s.lowStreak + 1 : 0
     if (s.lowStreak >= 2) {
-      notes.push(`${def.name}이(가) 너무 지쳐서 그만뒀어요.`)
+      notes.push(`${josa(def.name, '이', '가')} 너무 지쳐서 그만뒀어요.`)
       g.trust = clamp(g.trust - 2, 0, 100)
       continue
     }

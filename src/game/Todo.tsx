@@ -5,8 +5,10 @@ import { Btn, Chip, cx, Panel } from '../components/kit'
 import { Label } from '../engine/scene/labels'
 import { monthTodos, type Todo } from '../engine/sim/todo'
 import type { Hotspot } from './cast'
+import { josaRo } from './fmt'
 import { guideTargetId, todoSpot, trackedTodo, type TodoSpot } from './guide'
 import { player, useGame, type MapId } from './store'
+import { Pinned } from './walk'
 
 /** 지금 안내 중인 할 일과 그 자리 */
 function useGuide(): { todos: Todo[]; current: Todo | null; spot: TodoSpot | null } {
@@ -32,15 +34,17 @@ export function GuideMark({ spots, map }: { spots: Hotspot[]; map: MapId }) {
   const [x, y, z] = hit.target.pos
   const detour = spot.map !== map
   return (
-    <Label position={[x, y + 0.35, z]}>
-      <div className="flex animate-bounce flex-col items-center">
-        <div className="flex items-center gap-1 whitespace-nowrap rounded-full border-2 border-ink bg-sun px-2.5 py-1 font-display text-sm text-ink shadow-[0_3px_0_0_rgba(91,70,54,0.25)]">
-          <span>{detour ? '🚪' : current.icon}</span>
-          <span>{detour ? (map === 'shop' ? '마을로 나가요' : '가게로 들어가요') : '여기예요'}</span>
+    <Pinned key={id} id={id} pos={[x, y + 0.35, z]}>
+      <Label>
+        <div className="flex animate-bounce flex-col items-center">
+          <div className="flex items-center gap-1 whitespace-nowrap rounded-full border-2 border-ink bg-sun px-2.5 py-1 font-display text-sm text-ink shadow-[0_3px_0_0_rgba(91,70,54,0.25)]">
+            <span>{detour ? '🚪' : current.icon}</span>
+            <span>{detour ? (map === 'shop' ? '마을로 나가요' : '가게로 들어가요') : '여기예요'}</span>
+          </div>
+          <div className="-mt-0.5 h-0 w-0 border-x-[7px] border-t-[9px] border-x-transparent border-t-ink" />
         </div>
-        <div className="-mt-0.5 h-0 w-0 border-x-[7px] border-t-[9px] border-x-transparent border-t-ink" />
-      </div>
-    </Label>
+      </Label>
+    </Pinned>
   )
 }
 
@@ -63,7 +67,7 @@ function useTownSide(x: number | null): -1 | 0 | 1 {
 function where(spot: TodoSpot | null, map: MapId): string {
   if (!spot) return ''
   if (spot.map === 'town')
-    return map === 'town' ? `마을 ${spot.town?.name ?? ''} 앞 노란 표식으로 가요.` : `문으로 나가 마을 ${spot.town?.name ?? ''}(으)로 가요.`
+    return map === 'town' ? `마을 ${spot.town?.name ?? ''} 앞 노란 표식으로 가요.` : `문으로 나가 마을 ${spot.town ? josaRo(spot.town.name) : '큰길로'} 가요.`
   return map === 'shop' ? '가게 안 노란 표식으로 걸어가면 버튼이 나와요.' : '먼저 가게로 돌아가요.'
 }
 
@@ -141,7 +145,7 @@ export function TodoPanel() {
                     <span className="text-lg leading-none">{t.icon}</span>
                     <span className="min-w-0 flex-1 font-display text-sm leading-tight">{t.title}</span>
                     {t.urgent && <Chip tone="rose">급해요</Chip>}
-                    {t.ap ? <Chip tone="accent">⚡{t.ap}</Chip> : null}
+                    {t.energy ? <Chip tone="accent">⚡{t.energy}</Chip> : null}
                   </button>
                   {on && (
                     <div className="space-y-1.5 px-2.5 pb-2 text-xs leading-snug text-ink-soft">
@@ -158,7 +162,7 @@ export function TodoPanel() {
                 </div>
               )
             })}
-            <div className="px-1 text-[11px] text-ink-soft">⚡ = 행동력을 쓰는 일이에요.</div>
+            <div className="px-1 text-[11px] text-ink-soft">⚡ = 드는 행동력이에요. 하는 일마다 달라요.</div>
           </div>
         )}
       </Panel>

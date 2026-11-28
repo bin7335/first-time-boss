@@ -2,13 +2,15 @@
 // 큰길 한 줄에 은행·도매시장·광장·이웃 가게가 늘어서 있고, 뒤로 주택가와 언덕이 이어집니다.
 // 전부 도형 조합이라 외부 모델 파일이 없습니다. 좌표: x = 길 방향, +z = 카메라 쪽.
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { FOUNDER_LOOKS } from '../art/animals'
 import type { Palette } from '../art/palette'
 import { SEASON_LOOK } from '../art/palette'
 import type { AvatarLook, Season } from '../types'
+import { StaticBatch } from './batch'
 import { Bubble, Character, Marker } from './Character'
+import { crowd, hitBody, useBody } from './crowd'
 import { Label } from './labels'
 import { Ball, Block, Cyl, Toon, toonGradient } from './toon'
 
@@ -39,7 +41,16 @@ export const TOWN_SPOTS: TownSpot[] = [
   { id: 'plaza', kind: 'plaza', name: '마을 광장', emoji: '⛲', x: 9.5, w: 10, action: '게시판에서 마을 소식 보기' },
   { id: 'retail', kind: 'locked', name: '굿즈 가게', emoji: '🎁', x: 22, w: 6.5, action: '아직 준비 중인 가게예요', locked: true },
   { id: 'service', kind: 'locked', name: '힐링 샵', emoji: '🛋️', x: 29.5, w: 6.5, action: '아직 준비 중인 가게예요', locked: true },
-  { id: 'station', kind: 'station', name: '버스 정류장', emoji: '🚌', x: 36.5, w: 5, action: '다른 마을 놀러 가기 (준비 중)', locked: true },
+  {
+    id: 'station',
+    kind: 'station',
+    name: '버스 정류장',
+    emoji: '🚌',
+    x: 36.5,
+    w: 5,
+    action: '다른 마을 놀러 가기 (준비 중)',
+    locked: true,
+  },
 ]
 
 export const townSpot = (id: string): TownSpot => TOWN_SPOTS.find((s) => s.id === id) ?? TOWN_SPOTS[3]
@@ -282,7 +293,11 @@ function PlaceTag({ spot, pos, mine = false, name }: { spot: TownSpot; pos: V3; 
       <div
         className={
           'flex items-center gap-1.5 whitespace-nowrap rounded-full border-2 px-3 py-1 font-display text-[15px] shadow-[0_3px_0_0_rgba(91,70,54,0.16)] ' +
-          (mine ? 'border-accent-deep bg-accent text-white' : spot.locked ? 'border-line bg-cream/90 text-ink-soft' : 'border-line bg-paper text-ink')
+          (mine
+            ? 'border-accent-deep bg-accent text-white'
+            : spot.locked
+              ? 'border-line bg-cream/90 text-ink-soft'
+              : 'border-line bg-paper text-ink')
         }
       >
         <span>{spot.emoji}</span>
@@ -431,7 +446,9 @@ function Market({ spot, c }: { spot: TownSpot; c: Ctx }) {
         <group key={i} position={[x + 1.6 + i * 0.9, 0, FRONT + 0.95]}>
           <Block size={[0.8, 0.5, 0.7]} pos={[0, 0.25, 0]} color="#cf9f70" r={0.04} />
           {[-0.2, 0.2].map((dx) =>
-            [-0.15, 0.15].map((dz) => <Ball key={dx + '_' + dz} r={0.15} pos={[dx, 0.58, dz]} color={fruit[(i + (dx > 0 ? 1 : 0)) % fruit.length]} />),
+            [-0.15, 0.15].map((dz) => (
+              <Ball key={dx + '_' + dz} r={0.15} pos={[dx, 0.58, dz]} color={fruit[(i + (dx > 0 ? 1 : 0)) % fruit.length]} />
+            )),
           )}
         </group>
       ))}
@@ -738,23 +755,110 @@ const FOLK: AvatarLook[] = [
   { animal: 'owl', fur: '#b9a48c', accent: '#f6ead9', outfit: '#5b6b8c' },
 ]
 
-/** 길을 따라 왔다 갔다 하는 주민 */
-function Stroller({ look, x0, x1, z, speed = 1, phase = 0 }: { look: AvatarLook; x0: number; x1: number; z: number; speed?: number; phase?: number }) {
+/** 보도 폭(z 범위). 주민은 이 안에서만 옆으로 비켜 걷습니다. */
+const NEAR_WALK: [number, number] = [FRONT + 0.6, 0.35]
+const FAR_WALK: [number, number] = [4.75, 5.75]
+
+/**
+ * 길을 따라 왔다 갔다 하는 주민. 앞에 누가 있으면 옆으로 비켜 지나가고(마주 오면 서로 오른쪽으로),
+ * 비킬 수 없으면 잠깐 기다렸다가 돌아섭니다. 누구와도 겹치지 않아요.
+ */
+function Stroller({
+  look,
+  x0,
+  x1,
+  z,
+  speed = 1,
+  phase = 0,
+}: {
+  look: AvatarLook
+  x0: number
+  x1: number
+  z: number
+  speed?: number
+  phase?: number
+}) {
   const ref = useRef<THREE.Group>(null)
-  useFrame(({ clock }) => {
+  const [walking, setWalking] = useState(true)
+  // phase만큼 미리 걸어 둔 자리에서 시작합니다.
+  const span = x1 - x0
+  const t0 = phase % (span * 2)
+  const startDir = t0 < span ? 1 : -1
+  const body = useBody(t0 < span ? x0 + t0 : x1 - (t0 - span), z)
+  const state = useRef({
+    dir: startDir,
+    off: 0,
+    stuck: 0,
+    patience: 1.2 + (phase % 7) * 0.15,
+    walking: true,
+    facing: (startDir * Math.PI) / 2,
+  })
+
+  useFrame((_, delta) => {
     const g = ref.current
     if (!g) return
-    const span = x1 - x0
-    const t = (clock.elapsedTime * speed * 0.95 + phase) % (span * 2)
-    const forward = t < span
-    g.position.x = forward ? x0 + t : x1 - (t - span)
-    g.rotation.y = forward ? Math.PI / 2 : -Math.PI / 2
+    const s = state.current
+    const dt = Math.min(delta, 0.05)
+    const [zMin, zMax] = z < 2 ? NEAR_WALK : FAR_WALK
+    // 앞쪽 2.4m 안에 길을 막는 사람이 있으면 어느 쪽으로 비킬지 정합니다.
+    let steer = 0
+    let nearest = 2.4
+    for (const o of crowd.bodies) {
+      if (o === body || o.r <= 0) continue
+      const ahead = (o.x - body.x) * s.dir
+      const side = o.z - body.z
+      if (ahead < -0.3 || ahead > nearest || Math.abs(side) > o.r + body.r + 0.3) continue
+      nearest = ahead
+      steer = Math.abs(side) < 0.08 ? s.dir : side > 0 ? -1 : 1
+    }
+    const lane = Math.min(zMax, Math.max(zMin, z + steer * 0.95))
+    s.off += (lane - z - s.off) * Math.min(1, dt * 2.2)
+    const nx = body.x + s.dir * speed * 0.95 * dt
+    const nz = z + s.off
+    let moving = true
+    if (!hitBody(crowd.bodies, nx, nz, body.r, body.x, body.z, body, 0.05)) {
+      body.x = nx
+      body.z = nz
+      s.stuck = 0
+    } else if (!hitBody(crowd.bodies, body.x, nz, body.r, body.x, body.z, body, 0.05)) {
+      // 앞은 막혔어도 옆으로는 비켜섭니다.
+      body.z = nz
+      moving = false
+      s.stuck += dt
+    } else {
+      moving = false
+      s.stuck += dt
+    }
+    // 길 끝에 닿았거나, 대표가 밀거나, 오래 막혀 있으면 돌아섭니다.
+    if (body.x >= x1 || body.x <= x0 || s.stuck > s.patience || body.pushed > 0.3) {
+      if (body.x >= x1) s.dir = -1
+      else if (body.x <= x0) s.dir = 1
+      else s.dir = -s.dir
+      s.stuck = 0
+      body.pushed = 0
+    }
+    let diff = (s.dir > 0 ? Math.PI / 2 : -Math.PI / 2) - s.facing
+    while (diff > Math.PI) diff -= Math.PI * 2
+    while (diff < -Math.PI) diff += Math.PI * 2
+    s.facing += diff * Math.min(1, dt * 8)
+    if (moving !== s.walking) {
+      s.walking = moving
+      setWalking(moving)
+    }
+    g.position.set(body.x, 0, body.z)
+    g.rotation.y = s.facing
   })
   return (
-    <group ref={ref} position={[x0, 0, z]}>
-      <Character look={look} walking />
+    <group ref={ref} position={[body.x, 0, body.z]}>
+      <Character look={look} walking={walking} />
     </group>
   )
+}
+
+/** 제자리에 서 있는 주민. 대표와 산책하는 주민이 통과하지 못합니다. */
+function Standing({ position, ...rest }: Omit<Parameters<typeof Character>[0], 'position'> & { position: [number, number, number] }) {
+  useBody(position[0], position[2])
+  return <Character position={position} {...rest} />
 }
 
 function Townsfolk({ founder }: { founder: AvatarLook | null }) {
@@ -763,28 +867,28 @@ function Townsfolk({ founder }: { founder: AvatarLook | null }) {
       {/* 가게 앞에 선 대표(데모용). 실제 게임에서는 플레이어가 직접 걸어 다니므로 null을 넘깁니다. */}
       {founder && <Character look={founder} position={[0.75, 0, FRONT + 1.35]} facing={0.25} />}
       {/* 광장에서 수다 떠는 주민 */}
-      <Character look={FOLK[5]} mood="happy" position={[7.6, 0, FRONT - 1.6]} facing={0.9}>
+      <Standing look={FOLK[5]} mood="happy" position={[7.6, 0, FRONT - 1.6]} facing={0.9}>
         <Bubble>새 카페 생겼대!</Bubble>
-      </Character>
-      <Character look={FOLK[3]} position={[8.7, 0, FRONT - 1.2]} facing={-0.8} />
+      </Standing>
+      <Standing look={FOLK[3]} position={[8.7, 0, FRONT - 1.2]} facing={-0.8} />
       {/* 게시판 보는 주민 */}
-      <Character look={FOLK[7]} position={[6.0, 0, FRONT + 1.25]} facing={Math.PI - 0.3} />
+      <Standing look={FOLK[7]} position={[6.0, 0, FRONT + 1.25]} facing={Math.PI - 0.3} />
       {/* 은행 앞 투자자 */}
-      <Character look={FOLK[8]} position={[-7.3, 0, FRONT + 2.1]} facing={0.3}>
+      <Standing look={FOLK[8]} position={[-7.3, 0, FRONT + 2.1]} facing={0.3}>
         <Marker>💼</Marker>
-      </Character>
+      </Standing>
       {/* 도매시장 상인 */}
-      <Character look={FOLK[0]} mood="happy" position={[-16.6, 0, FRONT + 1.75]} facing={0.2}>
+      <Standing look={FOLK[0]} mood="happy" position={[-16.6, 0, FRONT + 1.75]} facing={0.2}>
         <Bubble>오늘 딸기 싱싱해요!</Bubble>
-      </Character>
+      </Standing>
       {/* 정류장에서 기다리는 주민 */}
-      <Character look={FOLK[1]} position={[35.4, 0, FRONT + 1.75]} facing={0.4} />
+      <Standing look={FOLK[1]} position={[35.4, 0, FRONT + 1.75]} facing={0.4} />
       {/* 산책하는 주민들 */}
-      <Stroller look={FOLK[2]} x0={-26} x1={-11} z={FRONT + 1.7} speed={1.1} />
+      <Stroller look={FOLK[2]} x0={-26} x1={-11} z={FRONT + 1.3} speed={1.1} />
       <Stroller look={FOLK[4]} x0={11.5} x1={30} z={FRONT + 1.55} speed={0.9} phase={7} />
-      <Stroller look={FOLK[6]} x0={-18} x1={20} z={5.3} speed={1.0} phase={21} />
+      <Stroller look={FOLK[6]} x0={-18} x1={20} z={5.0} speed={1.0} phase={21} />
       <Stroller look={FOLK[5]} x0={-30} x1={8} z={5.55} speed={0.8} phase={44} />
-      <Stroller look={FOLK[3]} x0={2} x1={34} z={5.2} speed={1.2} phase={3} />
+      <Stroller look={FOLK[3]} x0={2} x1={34} z={5.25} speed={1.2} phase={3} />
     </group>
   )
 }
@@ -842,6 +946,8 @@ export function Town({ season, palette, shopName, founder = FOUNDER_LOOKS[0].loo
         <planeGeometry args={[220, 150]} />
         <meshToonMaterial color={look.ground} gradientMap={toonGradient()} />
       </mesh>
+      {/* 길·집·나무·건물은 움직이지 않으니 한 덩어리로 합쳐 그립니다(도형마다 따로 그리면 프레임이 끊겨요). */}
+      <StaticBatch signature={`${season}|${palette.id}`}>
       <Street c={c} treeColor={look.tree} />
       <Backdrop c={c} treeColor={look.tree} />
       {TOWN_SPOTS.map((spot) => {
@@ -860,6 +966,7 @@ export function Town({ season, palette, shopName, founder = FOUNDER_LOOKS[0].loo
             return <LockedShop key={spot.id} spot={spot} c={c} />
         }
       })}
+      </StaticBatch>
       <Townsfolk founder={founder} />
       {look.particle && <Falling color={look.particle} snow={season === 'winter'} />}
       {children}

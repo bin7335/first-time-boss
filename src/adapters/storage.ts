@@ -1,5 +1,6 @@
 // 저장소 연결부. 지금은 브라우저(localStorage)에만 저장하고,
 // 나중에 서버 저장으로 바꿀 때는 StorageAdapter를 구현한 객체만 갈아 끼우면 됩니다.
+import { migrateSave } from '../engine/sim/migrate'
 import type { GameState, MonthReport } from '../engine/types'
 
 export interface SaveData {
@@ -23,7 +24,9 @@ export const localSave: StorageAdapter = {
       const raw = localStorage.getItem(KEY)
       if (!raw) return null
       const data = JSON.parse(raw) as SaveData
-      return data?.g?.version === 1 ? data : null
+      if (data?.g?.version !== 1) return null
+      migrateSave(data.g)
+      return data
     } catch {
       return null
     }

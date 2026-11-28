@@ -3,6 +3,7 @@ import { aiToolById, employeeById, menuById } from '../../data'
 import type { GameState, Placed } from '../types'
 import * as act from './actions'
 import { capacity, creditLeft, fixedCosts, GOLDEN, layoutOf, levelOf, nextLevelOf, runway, TOTAL_TURNS } from './economy'
+import { canAfford } from './energy'
 import { analyzeLayout, canPlace } from './layout'
 
 function automationWith(g: GameState, toolId: string): number {
@@ -96,7 +97,7 @@ function apActions(g: GameState): void {
 
   // 방문자
   for (const v of [...g.visitors]) {
-    if (g.ap <= 0) break
+    if (!canAfford(g, 'meet')) break
     if (v.type === 'applicant' && v.employeeId) {
       const emp = employeeById[v.employeeId]
       const room = g.staff.filter((s) => !s.temp).length < lv.maxStaff
@@ -120,16 +121,18 @@ function apActions(g: GameState): void {
 
   // 지친 직원 챙기기
   for (const s of [...g.staff].sort((a, b) => a.condition - b.condition)) {
-    if (g.ap <= 0) break
+    if (!canAfford(g, 'care')) break
     if (s.condition < 45) act.careStaff(g, s.uid)
   }
 
   // 남은 행동력
   let guard = 0
-  while (g.ap > 0 && guard++ < 6) {
-    if (capacityBound && !g.month.helped) act.helpServing(g)
-    else if ((!last || last.bottleneck === 'demand') && g.awareness < 90 && g.cash > 100 && g.month.promos < 2) act.promote(g)
-    else act.developMenu(g)
+  while (guard++ < 6) {
+    const wantPromo = (!last || last.bottleneck === 'demand') && g.awareness < 90 && g.cash > 100 && g.month.promos < 2
+    if (capacityBound && !g.month.helped && canAfford(g, 'serve')) act.helpServing(g)
+    else if (wantPromo && canAfford(g, 'promo')) act.promote(g)
+    else if (canAfford(g, 'develop')) act.developMenu(g)
+    else break
   }
 }
 

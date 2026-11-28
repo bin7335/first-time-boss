@@ -18,6 +18,7 @@ import {
   seasonOf,
   suggestOrder,
 } from '../../engine/sim/economy'
+import { ENERGY_COST, PROMO_COST } from '../../engine/sim/energy'
 import type { GameState } from '../../engine/types'
 import { pct, price, signed, won } from '../fmt'
 import { useGame } from '../store'
@@ -447,11 +448,12 @@ export function BoardModal() {
           <Meter value={g.awareness} max={120} tone="sun" />
         </div>
         <div className="mt-2 flex items-center gap-2">
-          <Btn tone="primary" size="sm" disabled={g.ap <= 0 || g.cash < 15} onClick={() => act(promote)}>
+          <Btn tone="primary" size="sm" disabled={g.energy < ENERGY_COST.promo || g.cash < PROMO_COST} onClick={() => useGame.getState().play('promo')}>
             전단지 붙이기
           </Btn>
-          <Chip tone="accent">행동력 1</Chip>
-          <Chip>홍보비 15만</Chip>
+          <Chip tone="accent">행동력 {ENERGY_COST.promo}</Chip>
+          <Chip>홍보비 {PROMO_COST}만</Chip>
+          <Chip tone="leaf">퀴즈</Chip>
         </div>
         <div className="mt-1 text-xs text-ink-soft">인지도가 높을수록 처음 오는 손님이 늘어요. 이미 유명할수록 오르는 폭은 줄어요.</div>
       </Box>
@@ -517,7 +519,10 @@ export function SystemModal() {
         <div className="font-display">이렇게 해요</div>
         <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-ink-soft">
           <li>WASD·방향키(또는 화면 조이스틱)로 걷고, 가까이 가서 E를 눌러요.</li>
-          <li>한 달에 쓸 수 있는 행동력이 정해져 있어요. 직원 챙기기, 신메뉴 연구, 홍보, 서빙 돕기, 방문자 만나기에 써요.</li>
+          <li>
+            행동력 배터리는 하는 일마다 다르게 줄어요: 신메뉴 연구·서빙 돕기 {ENERGY_COST.develop}, 전단지 {ENERGY_COST.promo}, 커피 건네기{' '}
+            {ENERGY_COST.care}, 방문자와 말하기 {ENERGY_COST.meet}. 결산하면 다시 가득 차요.
+          </li>
           <li>가구 배치·발주·메뉴·AI 도구는 행동력 없이 언제든 바꿀 수 있어요.</li>
           <li>할 일을 마치면 대표 자리(책상)에 앉아 결산해요. 60개월을 버티면 성적표가 나와요.</li>
           <li>문으로 나가면 마을이에요. 은행·도매시장·광장 게시판이 있어요.</li>

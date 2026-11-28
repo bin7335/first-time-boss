@@ -1,4 +1,5 @@
 // 지금 띄울 창 하나를 고릅니다. 한 달의 흐름(결산 → 구제 → 성적표 → 소식)이 메뉴 창보다 먼저예요.
+import { PlayModal } from '../minigames/PlayModal'
 import { useGame } from '../store'
 import { AiModal, BadgesModal, BankModal, BoardModal, FinanceModal, MenuModal, OrderModal, SystemModal } from './manage'
 import { DeskModal, EndModal, EventModal, ReportModal, RescueModal } from './month'
@@ -36,5 +37,8 @@ export function Overlays() {
       return <StaffModal uid={modal.uid} />
     case 'visitor':
       return <VisitorModal vid={modal.vid} />
+    case 'play':
+      // key: 다른 미니게임으로 바뀌면 처음부터 새로 시작합니다.
+      return <PlayModal key={`${modal.kind}:${modal.vid ?? ''}`} kind={modal.kind} vid={modal.vid} />
   }
 }

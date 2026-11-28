@@ -17,6 +17,12 @@ import { FOV, TAN } from './walk'
 
 const palette = paletteById('cream')
 
+/** 제목 뒤를 밝혀 글자가 또렷이 읽히게 하고, 화면 가장자리는 살짝 눌러 줍니다. */
+const TITLE_GLOW = [
+  'radial-gradient(ellipse 62% 50% at 50% 46%, rgba(255,250,240,0.9) 0%, rgba(255,250,240,0.72) 42%, rgba(255,250,240,0) 78%)',
+  'radial-gradient(ellipse 120% 100% at 50% 50%, rgba(91,70,54,0) 55%, rgba(91,70,54,0.28) 100%)',
+].join(', ')
+
 // ───────── 배경: 마을을 천천히 훑는 카메라 ─────────
 
 function Drift() {
@@ -138,37 +144,38 @@ export function Start() {
   return (
     <div className="relative h-full w-full overflow-hidden" style={themeVars}>
       <Backdrop />
-      <div className="absolute inset-0 bg-gradient-to-b from-paper/10 via-paper/0 to-paper/50" />
+      {step !== 'title' && <div className="absolute inset-0 bg-gradient-to-b from-paper/10 via-paper/0 to-paper/50" />}
 
       {step === 'title' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-6 p-4">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-[min(5vh,2.25rem)] p-5" style={{ background: TITLE_GLOW }}>
           <div className="pop-in text-center">
-            <div className="mx-auto mb-2 inline-block rounded-full border-2 border-line bg-paper/90 px-3 py-0.5 text-xs font-bold text-ink-soft">
-              ☕ 60개월 스타트업 경영 시뮬레이션
+            <div className="flex items-center justify-center gap-3 text-xs font-bold tracking-[0.28em] text-accent-deep">
+              <span className="h-px w-8 bg-accent-deep/50" />
+              작은 카페 경영 이야기
+              <span className="h-px w-8 bg-accent-deep/50" />
             </div>
             <h1
-              className="font-display text-6xl leading-none text-white sm:text-8xl"
-              style={{ textShadow: '0 5px 0 var(--color-accent-deep), 0 10px 22px rgba(91,70,54,0.35)', WebkitTextStroke: '2px var(--color-accent-deep)', paintOrder: 'stroke fill' }}
+              className="mt-3 font-display text-[clamp(2.9rem,10vw,5.75rem)] leading-[1.05] text-ink"
+              style={{ textShadow: '0 2px 0 var(--color-paper), 0 0 28px var(--color-paper)' }}
             >
-              사장은 처음이라
+              사장은 <span className="text-accent-deep">처음</span>이라
             </h1>
-            <p className="mx-auto mt-4 inline-block rounded-full bg-paper/90 px-4 py-1 text-sm font-semibold">
-              작은 카페를 열고, 사람과 AI의 황금비율을 찾아 5년을 버텨 보세요.
-            </p>
+            <p className="mt-3 text-[15px] font-semibold text-ink sm:text-base">작은 카페를 열고, 사람과 AI의 황금비율을 찾아보세요.</p>
           </div>
-          <Panel className="pop-in flex w-full max-w-sm flex-col gap-2 p-4">
+
+          <div className="pop-in flex w-full max-w-[19rem] flex-col gap-2.5 [animation-delay:120ms]">
             {saved && (
-              <Btn tone="primary" size="lg" onClick={continueSaved}>
-                ▶ 이어하기
-                <span className="ml-2 text-xs font-normal opacity-90">
+              <Btn tone="primary" size="lg" className="flex-col gap-1.5 py-3" onClick={continueSaved}>
+                <span>이어하기</span>
+                <span className="font-sans text-xs font-medium opacity-90">
                   {saved.g.companyName} · {calendar(saved.g.turn).label} · {difficultyOf(saved.g).name}
                 </span>
               </Btn>
             )}
             {saved && sure ? (
-              <div className="rounded-xl bg-cream p-2 text-center text-sm">
+              <div className="rounded-3xl border-2 border-line bg-paper px-3 py-3 text-center text-sm font-semibold">
                 지금 저장된 가게는 사라져요. 새로 시작할까요?
-                <div className="mt-1.5 flex justify-center gap-2">
+                <div className="mt-2 flex justify-center gap-2">
                   <Btn size="sm" tone="primary" onClick={() => setStep('industry')}>
                     네, 새로 시작
                   </Btn>
@@ -178,12 +185,11 @@ export function Start() {
                 </div>
               </div>
             ) : (
-              <Btn tone={saved ? 'soft' : 'primary'} size="lg" onClick={() => (saved ? setSure(true) : setStep('industry'))}>
-                ✨ 새로 시작하기
+              <Btn tone={saved ? 'soft' : 'primary'} size={saved ? 'md' : 'lg'} className={cx(saved && 'py-3')} onClick={() => (saved ? setSure(true) : setStep('industry'))}>
+                새로 시작하기
               </Btn>
             )}
-            <div className="text-center text-[11px] text-ink-soft">진행 상황은 이 기기에 자동으로 저장돼요 · 설치·로그인 없음</div>
-          </Panel>
+          </div>
         </div>
       )}
 
@@ -233,7 +239,7 @@ export function Start() {
             {step === 'difficulty' && (
               <>
                 <h2 className="font-display text-2xl">얼마나 어렵게 할까요?</h2>
-                <p className="text-sm text-ink-soft">처음이라면 초급을 추천해요. 어려울수록 성적표 점수가 더 붙어요.</p>
+                <p className="text-sm text-ink-soft">처음이라면 초급을 추천해요. 중급부터는 첫 몇 달 적자가 크게 나요. 어려울수록 성적표 점수가 더 붙어요.</p>
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   {DIFFICULTIES.map((d) => (
                     <button
@@ -249,6 +255,11 @@ export function Start() {
                         <span className="text-3xl">{d.emoji}</span>
                         <span className="font-display text-lg">{d.name}</span>
                         <span className="text-xs font-bold text-ink-soft">{d.concept}</span>
+                        {d.id === 'easy' && (
+                          <span className="ml-auto">
+                            <Chip tone="leaf">👍 처음이면 추천</Chip>
+                          </span>
+                        )}
                       </div>
                       <div className="mt-1 text-xs text-ink-soft">{d.desc}</div>
                       <div className="mt-1.5 flex flex-wrap gap-1">
@@ -330,9 +341,12 @@ export function Start() {
         </div>
       )}
 
-      <a href="#design" className="absolute bottom-2 right-3 text-[11px] text-ink-soft underline decoration-dotted">
-        디자인 데모 보기
-      </a>
+      {/* 만드는 사람만 쓰는 링크라서 개발 중에만 보여 줍니다. 주소 끝에 #design을 붙이면 언제든 열려요. */}
+      {import.meta.env.DEV && (
+        <a href="#design" className="absolute bottom-2 right-3 text-[11px] text-ink-soft underline decoration-dotted">
+          디자인 데모 보기
+        </a>
+      )}
     </div>
   )
 }

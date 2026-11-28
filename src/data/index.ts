@@ -9,7 +9,9 @@ import type {
   FurnitureDef,
   IndustryDef,
   IngredientDef,
+  InterviewDef,
   MenuDef,
+  QuizDef,
 } from '../engine/types'
 
 function collect<T extends { id: string }>(mods: Record<string, { default: T }>): T[] {
@@ -36,12 +38,14 @@ export const FURNITURE = collect(import.meta.glob<{ default: FurnitureDef }>('./
 export const AI_TOOLS = collect(import.meta.glob<{ default: AiToolDef }>('./aiTools/*.ts', { eager: true }))
 export const EVENTS = collect(import.meta.glob<{ default: EventDef }>('./events/*.ts', { eager: true }))
 export const BADGES = collect(import.meta.glob<{ default: BadgeDef }>('./badges/*.ts', { eager: true }))
-export const DIFFICULTIES = collect(
-  import.meta.glob<{ default: DifficultyDef }>('./difficulties/*.ts', { eager: true }),
-).sort((a, b) => a.tier - b.tier)
+export const DIFFICULTIES = collect(import.meta.glob<{ default: DifficultyDef }>('./difficulties/*.ts', { eager: true })).sort(
+  (a, b) => a.tier - b.tier,
+)
 export const INDUSTRIES = collect(import.meta.glob<{ default: IndustryDef }>('./industries/*.ts', { eager: true })).sort(
   (a, b) => Number(a.locked) - Number(b.locked),
 )
+export const QUIZZES = collect(import.meta.glob<{ default: QuizDef }>('./quizzes/*.ts', { eager: true }))
+export const INTERVIEWS = collect(import.meta.glob<{ default: InterviewDef }>('./interviews/*.ts', { eager: true }))
 
 export const ingredientById = index(INGREDIENTS)
 export const menuById = index(MENUS)
@@ -52,6 +56,8 @@ export const eventById = index(EVENTS)
 export const badgeById = index(BADGES)
 export const difficultyById = index(DIFFICULTIES)
 export const industryById = index(INDUSTRIES)
+index(QUIZZES)
+index(INTERVIEWS)
 
 /** 뱃지 표시 순서(성장 → 밸런스 → 도전) */
 const GROUP_ORDER = { growth: 0, balance: 1, challenge: 2 } as const

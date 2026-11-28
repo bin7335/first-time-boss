@@ -83,20 +83,26 @@ export function Stat({
   )
 }
 
-/** 행동력 칸 */
-export function ApPips({ ap, max }: { ap: number; max: number }) {
+/** 행동력 배터리. 많이 남으면 초록, 줄어들수록 노랑 → 빨강 */
+export function EnergyBar({ energy, max }: { energy: number; max: number }) {
+  const ratio = max > 0 ? Math.min(1, Math.max(0, energy / max)) : 0
+  const tone = ratio > 0.5 ? 'bg-leaf' : ratio > 0.2 ? 'bg-sun' : 'bg-rose'
   return (
-    <div className="flex items-center gap-1.5 rounded-2xl border-2 border-line bg-paper/95 px-3 py-2 shadow-[0_4px_0_0_rgba(91,70,54,0.1)]">
-      <span className="mr-0.5 text-[10px] font-semibold text-ink-soft">행동력</span>
-      {Array.from({ length: max }, (_, i) => (
-        <span
-          key={i}
-          className={cx(
-            'h-4 w-4 rounded-full border-2',
-            i < ap ? 'border-accent-deep bg-accent' : 'border-line bg-cream',
-          )}
-        />
-      ))}
+    <div
+      title="하는 일마다 드는 행동력이 달라요. 결산하면 다시 가득 차요."
+      className="flex items-center gap-2 rounded-2xl border-2 border-line bg-paper/95 px-3 py-2 shadow-[0_4px_0_0_rgba(91,70,54,0.1)]"
+    >
+      <span className="text-[10px] font-semibold text-ink-soft">행동력</span>
+      <div className="flex items-center">
+        <div className="h-[18px] w-[76px] rounded-md border-2 border-ink/70 bg-cream p-[2px]">
+          <div className={cx('h-full rounded-[3px] transition-[width] duration-300', tone)} style={{ width: `${ratio * 100}%` }} />
+        </div>
+        <div className="h-2 w-[3px] rounded-r-sm bg-ink/70" />
+      </div>
+      <span className="font-display text-sm leading-none">
+        {energy}
+        <span className="text-[10px] text-ink-soft">/{max}</span>
+      </span>
     </div>
   )
 }

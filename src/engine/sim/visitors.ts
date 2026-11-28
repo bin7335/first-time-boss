@@ -1,6 +1,7 @@
 // 매달 문 앞에 찾아오는 방문자(면접자 + 제안 4종)와 분기 이벤트를 만듭니다.
 // 2차 멀티에서는 여기서 만든 NPC 제안 옆에, 다른 플레이어가 보낸 같은 모양의 제안이 나란히 섭니다.
 import { EMPLOYEES, employeeById, EVENTS, INGREDIENTS, ingredientById, menuById } from '../../data'
+import { josa } from '../josa'
 import type { AvatarLook, GameState, Offer, Visitor } from '../types'
 import { difficultyOf, ingredientPrice, levelOf, runway, seasonOf } from './economy'
 import { pick, pickWeighted, rand, randInt } from './rng'
@@ -61,7 +62,7 @@ function staffingOffer(g: GameState): Offer | null {
     employeeId: emp.id,
     months,
     monthlyFee,
-    message: `우리 가게가 한가해서요. ${emp.name}(${emp.role})을(를) ${months}개월 동안 월 ${monthlyFee}만원에 보내 드릴까요?`,
+    message: `우리 가게가 한가해서요. ${emp.role} ${josa(emp.name, '을', '를')} ${months}개월 동안 월 ${monthlyFee}만원에 보내 드릴까요?`,
   }
 }
 
@@ -84,7 +85,7 @@ function swapOffer(g: GameState): Offer {
     avatar: npc.avatar,
     give: { ingredientId: give.id, qty: giveQty },
     receive: { ingredientId: receive.id, qty: receiveQty },
-    message: `${give.name}이(가) 급하게 필요해요. ${give.name} ${giveQty}개를 주시면 ${receive.name} ${receiveQty}개를 드릴게요.`,
+    message: `${josa(give.name, '이', '가')} 급하게 필요해요. ${give.name} ${giveQty}개를 주시면 ${receive.name} ${receiveQty}개를 드릴게요.`,
   }
 }
 
@@ -106,7 +107,7 @@ function tradeOffer(g: GameState): Offer {
     months,
     payPerMonth,
     penalty,
-    message: `사무실 간식으로 ${menu.name}을(를) 매달 ${qtyPerMonth}개씩 ${months}개월 동안 받고 싶어요. 한 달에 ${payPerMonth}만원 드릴게요.`,
+    message: `사무실 간식으로 ${josa(menu.name, '을', '를')} 매달 ${qtyPerMonth}개씩 ${months}개월 동안 받고 싶어요. 한 달에 ${payPerMonth}만원 드릴게요.`,
   }
 }
 

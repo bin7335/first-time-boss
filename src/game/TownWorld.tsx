@@ -8,6 +8,7 @@ import { LabelProjector } from '../engine/scene/labels'
 import { FRONT, spotPoint, Town, TOWN_SPOTS } from '../engine/scene/Town'
 import { seasonOf } from '../engine/sim/economy'
 import { nearestHotspot, type Hotspot } from './cast'
+import { josa } from './fmt'
 import { player, useGame } from './store'
 import { GuideMark } from './Todo'
 import { frozen, TAN, TargetMark, Walker } from './walk'
@@ -71,7 +72,7 @@ function townHotspots(): Hotspot[] {
         break
       default:
         note = '준비 중'
-        run = () => api().toast(`${spot.name}은(는) 아직 준비 중이에요. 다음 업데이트를 기다려 주세요!`, 'info')
+        run = () => api().toast(`${josa(spot.name, '은', '는')} 아직 준비 중이에요. 다음 업데이트를 기다려 주세요!`, 'info')
         break
     }
     return { x, z, reach: 1.7, target: { id: 'town:' + spot.id, label: spot.action, note, pos: [x, 1.9, z], run } }

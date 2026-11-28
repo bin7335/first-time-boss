@@ -88,7 +88,7 @@ describe('한 달 결산', () => {
     expect(g.badges.some((b) => b.id === 'first-revenue')).toBe(true)
   })
 
-  it('행동력은 한 달에 3칸이고 결산 후 다시 찬다', () => {
+  it('행동력 배터리는 일마다 다르게 줄고 결산 후 다시 찬다', () => {
     const g = fresh()
     expect(act.developMenu(g).ok).toBe(true)
     expect(act.promote(g).ok).toBe(true)
@@ -97,7 +97,7 @@ describe('한 달 결산', () => {
     act.settle(g)
     act.afterReport(g)
     expect(g.turn).toBe(1)
-    expect(g.ap).toBe(3)
+    expect(g.energy).toBe(100)
   })
 
   it('신메뉴 개발 2번이면 메뉴가 하나 열린다', () => {

@@ -3,8 +3,8 @@
 @theme {
   --font-display: 'Jua', 'Pretendard Variable', Pretendard, system-ui, sans-serif;
   --font-sans:
-    'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic',
-    'Noto Sans KR', system-ui, sans-serif;
+    'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui,
+    sans-serif;
 
   --color-ink: #5b4636;
   --color-ink-soft: #927a66;
@@ -64,4 +64,18 @@ textarea {
 
 .pop-in {
   animation: pop-in 0.22s ease-out both;
+}
+
+/* 미니게임의 남은 시간 막대 */
+@keyframes drain {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0%;
+  }
+}
+
+.drain {
+  animation: drain linear both;
 }

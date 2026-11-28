@@ -15,11 +15,21 @@ import {
   suggestOrder,
   TOTAL_TURNS,
 } from '../../engine/sim/economy'
+import { canStillAct, ENERGY_COST, type EnergyAction } from '../../engine/sim/energy'
 import { finalReport } from '../../engine/sim/report'
 import type { Bottleneck, GameState, MonthReport } from '../../engine/types'
 import { pct, signed, won } from '../fmt'
 import { useGame } from '../store'
 import { Box, Head, Meter, Row, Sheet, Term } from '../ui'
+
+/** 행동력을 쓰는 일(대표 자리 창에서 값과 함께 보여 줍니다) */
+const ENERGY_USES: { key: EnergyAction; text: string }[] = [
+  { key: 'develop', text: '☕ 머신에서 신메뉴 연구' },
+  { key: 'serve', text: '🧾 카운터에서 서빙 돕기' },
+  { key: 'promo', text: '📣 간판·게시판 홍보' },
+  { key: 'care', text: '🧑‍🍳 직원에게 커피 건네기' },
+  { key: 'meet', text: '💬 방문자와 이야기' },
+]
 
 /** text = 결산 뒤 돌아보는 말, plan = 결산 전 내다보는 말 */
 const BOTTLENECK: Record<Bottleneck, { name: string; text: string; plan: string }> = {
@@ -84,7 +94,7 @@ export function DeskModal() {
       footer={
         sure ? (
           <>
-            <span className="text-sm">행동력이 {g.ap} 남았어요. 그래도 결산할까요?</span>
+            <span className="text-sm">행동력이 {g.energy} 남았어요. 그래도 결산할까요?</span>
             <Btn tone="primary" className="ml-auto" onClick={settleNow}>
               네, 결산해요
             </Btn>
@@ -95,7 +105,7 @@ export function DeskModal() {
         ) : (
           <>
             <span className="text-xs text-ink-soft">결산하면 한 달 장사가 한 번에 계산되고 다음 달로 넘어가요.</span>
-            <Btn tone="primary" size="lg" className="ml-auto" onClick={() => (g.ap > 0 ? setSure(true) : settleNow())}>
+            <Btn tone="primary" size="lg" className="ml-auto" onClick={() => (canStillAct(g) ? setSure(true) : settleNow())}>
               📅 이번 달 결산하기
             </Btn>
           </>
@@ -143,14 +153,17 @@ export function DeskModal() {
         </div>
       </div>
 
-      <Head>남은 행동력 {g.ap} · 이런 데 쓸 수 있어요</Head>
+      <Head>남은 행동력 ⚡{g.energy} · 이런 데 쓸 수 있어요</Head>
       <div className="flex flex-wrap gap-1.5 text-xs">
-        <Chip>🧑‍🍳 직원에게 커피 건네기</Chip>
-        <Chip>☕ 머신에서 신메뉴 연구</Chip>
-        <Chip>🧾 카운터에서 서빙 돕기</Chip>
-        <Chip>📣 간판·게시판 홍보</Chip>
-        <Chip>💬 방문자와 이야기</Chip>
+        {ENERGY_USES.map((u) => (
+          <span key={u.key} className={cx(g.energy < ENERGY_COST[u.key] && 'opacity-45')}>
+            <Chip>
+              {u.text} · ⚡{ENERGY_COST[u.key]}
+            </Chip>
+          </span>
+        ))}
       </div>
+      <div className="mt-1 text-[11px] text-ink-soft">하는 일마다 드는 행동력이 달라요. 흐린 것은 지금 남은 행동력으로는 못 해요.</div>
 
       <Head>매장 넓히기</Head>
       <Box>

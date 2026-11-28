@@ -282,6 +282,33 @@ function Robot() {
   )
 }
 
+/** 손에 든 것과 하는 일: 쟁반 나르기 · 손으로 만들기 · 대걸레질 */
+export type Doing = 'carry' | 'work' | 'mop'
+
+/** 쟁반과 그 위의 컵·쿠키 */
+function Tray({ y }: { y: number }) {
+  return (
+    <group position={[0, y, 0.3]}>
+      <Tube p={[0, 0, 0]} s={[0.2, 0.016, 0.2]} c="#c79a6b" />
+      <Tube p={[-0.07, 0.06, 0.02]} s={[0.052, 0.1, 0.052]} c="#fffaf0" />
+      <Tube p={[-0.07, 0.112, 0.02]} s={[0.042, 0.004, 0.042]} c="#8a5a3c" />
+      <Tube p={[0.08, 0.024, -0.03]} s={[0.062, 0.026, 0.062]} c="#e8b877" />
+      <Tube p={[0.05, 0.05, 0.09]} s={[0.04, 0.075, 0.04]} c="#ffd9e0" />
+    </group>
+  )
+}
+
+/** 대걸레. 자루는 손에서 바닥 앞쪽으로 비스듬히 내려갑니다. */
+function Mop() {
+  return (
+    <>
+      <Tube p={[0, 0.26, 0.3]} s={[0.016, 0.62, 0.016]} c="#b08968" rot={[-0.62, 0, 0]} />
+      <Box p={[0, 0.03, 0.5]} s={[0.32, 0.05, 0.13]} c="#6fb7e6" />
+      <Box p={[0, 0.06, 0.5]} s={[0.1, 0.03, 0.06]} c="#b08968" />
+    </>
+  )
+}
+
 interface Props {
   look?: AvatarLook
   mood?: Mood
@@ -294,6 +321,8 @@ interface Props {
   walking?: boolean
   /** 앉은 자세. 값은 엉덩이가 닿는 높이(스툴 0.47, 소파 0.42) */
   seatY?: number
+  /** 하고 있는 일(손에 든 것과 팔 동작이 달라집니다) */
+  doing?: Doing
   /** 말풍선·표식 */
   children?: ReactNode
 }
@@ -307,6 +336,7 @@ export function Character({
   scale = 1.15,
   walking = false,
   seatY,
+  doing,
   children,
 }: Props) {
   const root = useRef<THREE.Group>(null)
@@ -315,6 +345,7 @@ export function Character({
   const armR = useRef<THREE.Group>(null)
   const legL = useRef<THREE.Group>(null)
   const legR = useRef<THREE.Group>(null)
+  const tool = useRef<THREE.Group>(null)
   const phase = useMemo(() => Math.random() * 10, [])
   const seated = seatY !== undefined
 
@@ -330,8 +361,16 @@ export function Character({
       // 카메라가 위에서 내려다보므로 고개를 살짝 들어 얼굴이 보이게 합니다.
       head.current.rotation.x = mood === 'tired' ? -0.06 : -0.2
     }
-    if (armL.current) armL.current.rotation.x = seated ? -0.9 : step * 0.7
-    if (armR.current) armR.current.rotation.x = seated ? -0.9 : -step * 0.7
+    // 팔: 앉으면 탁자 위로, 쟁반·대걸레를 들면 앞으로, 만들 때는 번갈아 바쁘게 움직입니다.
+    const busy = doing === 'work' ? Math.sin(t * 9) * 0.28 : 0
+    const hold = seated ? -0.9 : doing === 'carry' ? -1.15 : doing === 'mop' ? -0.85 : doing === 'work' ? -0.95 : null
+    if (armL.current) armL.current.rotation.x = hold === null ? step * 0.7 : hold + busy
+    if (armR.current) armR.current.rotation.x = hold === null ? -step * 0.7 : hold - busy
+    if (tool.current) {
+      // 대걸레는 앞뒤로 밀고 당깁니다.
+      tool.current.position.z = doing === 'mop' && !walking ? Math.sin(t * 5) * 0.07 : 0
+      tool.current.rotation.y = doing === 'mop' && !walking ? Math.sin(t * 2.5) * 0.3 : 0
+    }
     if (legL.current) legL.current.rotation.x = seated ? -1.45 : -step * 0.75
     if (legR.current) legR.current.rotation.x = seated ? -1.45 : step * 0.75
   })
@@ -383,6 +422,12 @@ export function Character({
             </>
           ) : (
             <Robot />
+          )}
+          {!seated && doing === 'carry' && <Tray y={body ? 0.33 : 0.56} />}
+          {!seated && doing === 'mop' && (
+            <group ref={tool}>
+              <Mop />
+            </group>
           )}
         </group>
       </group>

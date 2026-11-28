@@ -16,7 +16,7 @@ const item: IndustryDef = {
       maxStaff: 2,
       menuSlots: 4,
       expandCost: 0,
-      ap: 3
+      energy: 100
     },
     {
       name: '넓은 매장',
@@ -26,7 +26,7 @@ const item: IndustryDef = {
       maxStaff: 4,
       menuSlots: 6,
       expandCost: 1500,
-      ap: 4
+      energy: 130
     },
     {
       name: '대형 매장',
@@ -36,7 +36,7 @@ const item: IndustryDef = {
       maxStaff: 6,
       menuSlots: 8,
       expandCost: 4000,
-      ap: 4
+      energy: 130
     }
   ]
 }

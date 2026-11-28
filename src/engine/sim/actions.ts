@@ -1,24 +1,18 @@
 // 플레이어(와 봇)가 할 수 있는 모든 행동. 전부 g를 직접 고치는 순수 함수입니다.
 import { aiToolById, difficultyById, employeeById, furnitureById, industryById, INGREDIENTS, MENUS, menuById } from '../../data'
-import type { AvatarLook, GameState, Placed } from '../types'
-import {
-  awardBadges,
-  computeValuation,
-  creditLeft,
-  difficultyOf,
-  levelOf,
-  nextLevelOf,
-  settleMonth,
-  TOTAL_TURNS,
-} from './economy'
+import { josa, josaRo } from '../josa'
+import type { AvatarLook, GameState, Grade, Placed } from '../types'
+import { awardBadges, computeValuation, creditLeft, difficultyOf, levelOf, nextLevelOf, settleMonth, TOTAL_TURNS } from './economy'
+import { ENERGY_COST, PROMO_COST, type EnergyAction } from './energy'
 import { canPlace, starterLayout } from './layout'
+import { PLAY } from './play'
 import { generateVisitors, rollQuarterEvent } from './visitors'
 
 export type Result = { ok: true; message?: string } | { ok: false; reason: string }
 const ok = (message?: string): Result => ({ ok: true, message })
 const fail = (reason: string): Result => ({ ok: false, reason })
 
-export const PROMO_COST = 15
+export { PROMO_COST }
 const RESCUE_BUFFER = 500
 
 function uid(g: GameState, prefix: string): string {
@@ -26,13 +20,13 @@ function uid(g: GameState, prefix: string): string {
   return `${prefix}${g.nextId}`
 }
 
-function useAp(g: GameState): boolean {
-  if (g.ap <= 0) return false
-  g.ap -= 1
-  return true
+/** 행동력을 씁니다. 모자라면 쓰지 않고, 이유를 돌려줍니다. */
+function spend(g: GameState, action: EnergyAction): Result | null {
+  const cost = ENERGY_COST[action]
+  if (g.energy < cost) return fail(`행동력이 모자라요. (필요 ${cost} · 남은 ${g.energy}) 결산하면 다시 가득 차요.`)
+  g.energy -= cost
+  return null
 }
-
-const NO_AP = '이번 달 행동력을 다 썼어요. 대표 자리에 앉아 결산해요.'
 
 // ───────── 새 게임 ─────────
 
@@ -66,7 +60,7 @@ export function newGame(opts: NewGameOptions): GameState {
     equity: { founder: 100 },
     investors: [],
     valuation: 0,
-    ap: lv.ap,
+    energy: lv.energy,
     officeLevel: 0,
     rentMult: 1,
     awareness: 20,
@@ -107,52 +101,85 @@ export function newGame(opts: NewGameOptions): GameState {
 
 // ───────── 행동력을 쓰는 행동 5종 ─────────
 
-export function careStaff(g: GameState, staffUid: string): Result {
+/** grade는 미니게임(간식 짝 맞추기) 결과. 없으면 기본 효과만 납니다. */
+export function careStaff(g: GameState, staffUid: string, grade?: Grade): Result {
   const s = g.staff.find((x) => x.uid === staffUid)
   if (!s) return fail('직원을 찾을 수 없어요.')
   if (s.condition >= 95) return fail('이미 컨디션이 아주 좋아요.')
-  if (!useAp(g)) return fail(NO_AP)
-  s.condition = Math.min(100, s.condition + 30)
+  const short = spend(g, 'care')
+  if (short) return short
+  const gain = PLAY.care[grade ?? 'poor'].condition
+  s.condition = Math.min(100, s.condition + gain)
   s.lowStreak = 0
-  return ok(`${employeeById[s.defId].name}에게 커피를 건넸어요. 컨디션 +30`)
+  const snack = grade && grade !== 'poor' ? '커피와 간식을' : '커피를'
+  return ok(`${employeeById[s.defId].name}에게 ${snack} 건넸어요. 컨디션 +${gain}`)
 }
 
-export function developMenu(g: GameState): Result {
-  if (!useAp(g)) return fail(NO_AP)
+const addQuality = (g: GameState, amount: number) => {
+  g.quality = Math.min(0.3, Math.round((g.quality + amount) * 100) / 100)
+}
+
+/** 연구 한 번. 두 번째마다 신메뉴가 나오고, 더 만들 메뉴가 없으면 품질이 오릅니다. */
+function research(g: GameState): string {
   g.rdPoints += 1
-  if (g.rdPoints % 2 !== 0) return ok('신메뉴를 연구했어요. 한 번 더 하면 결과가 나와요.')
+  if (g.rdPoints % 2 !== 0) return '신메뉴를 연구했어요. 한 번 더 하면 결과가 나와요.'
   const next = MENUS.filter((m) => !g.unlockedMenus.includes(m.id)).sort((a, b) => a.unlockOrder - b.unlockOrder)[0]
   if (next) {
     g.unlockedMenus.push(next.id)
-    if (g.activeMenus.length < levelOf(g).menuSlots) g.activeMenus.push(next.id)
-    return ok(`신메뉴 완성! ${next.emoji} ${next.name}`)
+    if (g.activeMenus.length < levelOf(g).menuSlots) {
+      g.activeMenus.push(next.id)
+      return `신메뉴 완성! ${next.emoji} ${next.name}`
+    }
+    return `신메뉴 완성! ${next.emoji} ${next.name} · 메뉴판이 꽉 차서 쉬는 중이에요. 메뉴판에서 바꿔 걸어 주세요.`
   }
-  g.quality = Math.min(0.3, Math.round((g.quality + 0.03) * 100) / 100)
-  return ok('레시피를 다듬어 품질이 올랐어요. 판매가 +3%')
+  addQuality(g, 0.03)
+  return '레시피를 다듬어 품질이 올랐어요. 판매가 +3%'
 }
 
-export function promote(g: GameState): Result {
+/** grade는 미니게임 결과. 없으면(건너뛰기·봇) 보너스 없이 기본 효과만 납니다. */
+export function developMenu(g: GameState, grade?: Grade): Result {
+  const short = spend(g, 'develop')
+  if (short) return short
+  const bonus = PLAY.menu[grade ?? 'poor']
+  const notes: string[] = []
+  for (let i = 0; i < bonus.steps; i++) notes.push(research(g))
+  if (bonus.quality > 0) {
+    addQuality(g, bonus.quality)
+    notes.push(`손맛이 좋아 품질 +${Math.round(bonus.quality * 100)}%`)
+  }
+  // 한 번에 두 번 연구했으면 마지막 결과만 알려 줍니다.
+  return ok(bonus.steps > 1 ? `연구가 아주 잘 풀렸어요(2번 효과)! ${notes[notes.length - 1]}` : notes.join(' · '))
+}
+
+export function promote(g: GameState, grade?: Grade): Result {
   if (g.cash < PROMO_COST) return fail(`홍보비 ${PROMO_COST}만원이 부족해요.`)
-  if (!useAp(g)) return fail(NO_AP)
+  const short = spend(g, 'promo')
+  if (short) return short
   g.cash -= PROMO_COST
-  const gain = Math.round(9 * (1 - g.awareness / 140) * 10) / 10
+  const gain = Math.round(9 * (1 - g.awareness / 140) * PLAY.promo[grade ?? 'poor'] * 10) / 10
   g.awareness = Math.min(120, Math.round((g.awareness + gain) * 10) / 10)
   g.month.promos += 1
   return ok(`전단지를 돌렸어요. 인지도 +${gain} (홍보비 ${PROMO_COST}만원)`)
 }
 
-export function helpServing(g: GameState): Result {
+export function helpServing(g: GameState, grade?: Grade): Result {
   if (g.month.helped) return fail('이번 달에는 이미 서빙을 돕고 있어요.')
-  if (!useAp(g)) return fail(NO_AP)
+  const short = spend(g, 'serve')
+  if (short) return short
   g.month.helped = true
-  return ok('이번 달은 대표가 직접 서빙을 도와요. 서빙 처리량과 신뢰도가 올라요.')
+  const bonus = PLAY.serve[grade ?? 'poor']
+  if (bonus.capacity > 0) g.month.serveBonus = bonus.capacity
+  g.cash += bonus.tip
+  const extra = bonus.tip > 0 ? ` 손님이 팁 ${bonus.tip}만원을 두고 갔어요!` : ''
+  return ok(`이번 달은 대표가 직접 서빙을 도와요. 서빙 처리량과 신뢰도가 올라요.${extra}`)
 }
 
 export function meetVisitor(g: GameState, visitorId: string): Result {
   const v = g.visitors.find((x) => x.id === visitorId)
   if (!v) return fail('방문자가 이미 돌아갔어요.')
   if (v.met) return ok()
-  if (!useAp(g)) return fail(NO_AP)
+  const short = spend(g, 'meet')
+  if (short) return short
   v.met = true
   return ok()
 }
@@ -168,16 +195,34 @@ export function dismissVisitor(g: GameState, visitorId: string): Result {
   return ok('정중히 돌려보냈어요.')
 }
 
+/** 면접 미니게임 결과를 적어 둡니다. 채용할 때 조건(첫 컨디션·월급)에 반영돼요. */
+export function interviewApplicant(g: GameState, visitorId: string, grade: Grade): Result {
+  const v = g.visitors.find((x) => x.id === visitorId)
+  if (!v || v.type !== 'applicant' || !v.employeeId) return fail('면접자가 없어요.')
+  if (!v.met) return fail('먼저 이야기를 나눠 보세요.')
+  if (v.interview) return fail('면접은 이미 봤어요.')
+  v.interview = grade
+  return ok()
+}
+
 export function hireApplicant(g: GameState, visitorId: string): Result {
   const v = g.visitors.find((x) => x.id === visitorId)
   if (!v || v.type !== 'applicant' || !v.employeeId) return fail('면접자가 없어요.')
   if (!v.met) return fail('먼저 이야기를 나눠 보세요.')
   if (g.staff.filter((s) => !s.temp).length >= levelOf(g).maxStaff) return fail('직원 정원이 찼어요. 매장을 넓히면 더 뽑을 수 있어요.')
-  g.staff.push({ uid: uid(g, 's'), defId: v.employeeId, condition: 80, lowStreak: 0, monthsWorked: 0 })
+  const terms = PLAY.interview[v.interview ?? 'poor']
+  g.staff.push({
+    uid: uid(g, 's'),
+    defId: v.employeeId,
+    condition: terms.condition,
+    lowStreak: 0,
+    monthsWorked: 0,
+    ...(terms.salaryMult !== 1 ? { salaryMult: terms.salaryMult } : {}),
+  })
   g.stats.hires += 1
   removeVisitor(g, visitorId)
   awardBadges(g)
-  return ok(`${v.name}이(가) 새 식구가 됐어요!`)
+  return ok(`${josa(v.name, '이', '가')} 새 식구가 됐어요!`)
 }
 
 export function acceptOffer(g: GameState, visitorId: string): Result {
@@ -212,7 +257,7 @@ export function acceptOffer(g: GameState, visitorId: string): Result {
         monthsWorked: 0,
         temp: { monthsLeft: offer.months, monthlyFee: offer.monthlyFee },
       })
-      message = `${employeeById[offer.employeeId].name}이(가) ${offer.months}개월 동안 도와주러 왔어요.`
+      message = `${josa(employeeById[offer.employeeId].name, '이', '가')} ${offer.months}개월 동안 도와주러 왔어요.`
       break
     }
     case 'swap': {
@@ -246,7 +291,7 @@ export function fireStaff(g: GameState, staffUid: string): Result {
   const s = g.staff.find((x) => x.uid === staffUid)
   if (!s) return fail('직원을 찾을 수 없어요.')
   g.staff = g.staff.filter((x) => x.uid !== staffUid)
-  return ok(`${employeeById[s.defId].name}와(과) 작별했어요.`)
+  return ok(`${josa(employeeById[s.defId].name, '과', '와')} 작별했어요.`)
 }
 
 // ───────── 무료 행동: 가구·AI 도구·메뉴·발주·확장·대출 ─────────
@@ -261,7 +306,7 @@ export function buyFurniture(g: GameState, defId: string, x: number, y: number, 
   g.furniture.push(placed)
   g.stats.furnitureBought += 1
   awardBadges(g)
-  return ok(`${def.name}을(를) 들여놨어요.`)
+  return ok(`${josa(def.name, '을', '를')} 들여놨어요.`)
 }
 
 export function moveFurniture(g: GameState, furnitureUid: string, x: number, y: number, rot: 0 | 1): Result {
@@ -281,12 +326,12 @@ export function sellFurniture(g: GameState, furnitureUid: string): Result {
   if (!cur) return fail('가구를 찾을 수 없어요.')
   const def = furnitureById[cur.defId]
   if (def.required && g.furniture.filter((f) => f.defId === cur.defId).length <= 1) {
-    return fail(`${def.name}은(는) 꼭 하나는 있어야 해요.`)
+    return fail(`${josa(def.name, '은', '는')} 꼭 하나는 있어야 해요.`)
   }
   const refund = Math.floor(def.price / 2)
   g.cash += refund
   g.furniture = g.furniture.filter((f) => f.uid !== furnitureUid)
-  return ok(`${def.name}을(를) 팔았어요. +${refund}만원`)
+  return ok(`${josa(def.name, '을', '를')} 팔았어요. +${refund}만원`)
 }
 
 export function buyAiTool(g: GameState, toolId: string): Result {
@@ -340,9 +385,9 @@ export function expandOffice(g: GameState): Result {
   const dx = Math.floor((next.w - before.w) / 2)
   const dy = next.h - before.h
   g.furniture = g.furniture.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy }))
-  g.ap += Math.max(0, next.ap - before.ap)
+  g.energy += Math.max(0, next.energy - before.energy)
   awardBadges(g)
-  return ok(`${next.name}(으)로 넓혔어요! 가구를 다시 배치해 보세요.`)
+  return ok(`${josaRo(next.name)} 넓혔어요! 가구를 다시 배치해 보세요.`)
 }
 
 export function borrow(g: GameState, amount: number): Result {
@@ -425,7 +470,7 @@ export function rescueByInvestment(g: GameState): Result {
 
 export function advanceMonth(g: GameState): void {
   g.turn += 1
-  g.ap = levelOf(g).ap
+  g.energy = levelOf(g).energy
   g.month = { helped: false, promos: 0 }
   g.announce = null
   if (g.turn % 3 === 0) rollQuarterEvent(g)

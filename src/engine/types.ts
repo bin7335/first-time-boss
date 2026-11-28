@@ -58,18 +58,7 @@ export interface EmployeeDef {
 }
 
 export type FurnitureKind =
-  | 'counter'
-  | 'machine'
-  | 'shelf'
-  | 'ceoDesk'
-  | 'sign'
-  | 'table2'
-  | 'table4'
-  | 'sofa'
-  | 'plant'
-  | 'lamp'
-  | 'showcase'
-  | 'restChair'
+  'counter' | 'machine' | 'shelf' | 'ceoDesk' | 'sign' | 'table2' | 'table4' | 'sofa' | 'plant' | 'lamp' | 'showcase' | 'restChair'
 
 export interface FurnitureDef {
   id: string
@@ -160,7 +149,8 @@ export interface OfficeLevel {
   maxStaff: number
   menuSlots: number
   expandCost: number
-  ap: number
+  /** 한 달 행동력 배터리 용량 */
+  energy: number
 }
 
 export interface IndustryDef {
@@ -241,6 +231,8 @@ export interface Visitor {
   offer?: Offer
   /** 행동력을 써서 이야기를 들었는지 */
   met: boolean
+  /** 면접 미니게임 결과(면접을 봤을 때만) */
+  interview?: Grade
 }
 
 // ───────── 게임 상태 ─────────
@@ -262,6 +254,8 @@ export interface StaffMember {
   monthsWorked: number
   /** 파견 직원이면 남은 개월 수와 월 파견비 */
   temp?: { monthsLeft: number; monthlyFee: number }
+  /** 면접을 잘 봐서 조정된 월급 배율(없으면 1) */
+  salaryMult?: number
 }
 
 export interface Investor {
@@ -360,7 +354,8 @@ export interface GameState {
   equity: { founder: number }
   investors: Investor[]
   valuation: number
-  ap: number
+  /** 이번 달 남은 행동력(배터리). 하는 일마다 드는 양이 달라요. */
+  energy: number
   officeLevel: number
   /** 이벤트로 누적된 영구 월세 배수 */
   rentMult: number
@@ -382,8 +377,44 @@ export interface GameState {
   /** 방금 시작되어 아직 알리지 않은 이벤트 id */
   announce: string | null
   /** 이번 달 한정 효과 */
-  month: { helped: boolean; promos: number }
+  /** serveBonus: 서빙 미니게임으로 얻은 추가 서빙 처리량 */
+  month: { helped: boolean; promos: number; serveBonus?: number }
   history: MonthRecord[]
   badges: { id: string; turn: number }[]
   stats: GameStats
+}
+
+// ───────── 미니게임 ─────────
+
+/** 미니게임 결과 등급: 최고 · 좋아요 · 아쉬워요 */
+export type Grade = 'great' | 'good' | 'poor'
+
+/** 경영 퀴즈 한 문제(전단지를 돌릴 때 나옵니다) */
+export interface QuizDef {
+  id: string
+  /** 무엇에 관한 문제인지(화면에 작은 글씨로 보여요) */
+  topic: string
+  q: string
+  choices: string[]
+  /** 정답의 choices 순번(0부터) */
+  answer: number
+  /** 답을 고른 뒤 보여 주는 한 줄 풀이 */
+  why: string
+}
+
+/** 면접의 한 장면: 내가 질문을 고르거나(ask), 지원자의 질문에 답합니다(answer). */
+export interface InterviewDef {
+  id: string
+  kind: 'ask' | 'answer'
+  /** ask면 상황 설명, answer면 지원자가 묻는 말 */
+  prompt: string
+  choices: {
+    text: string
+    /** 2 = 아주 좋음, 1 = 무난함, 0 = 좋지 않음 */
+    score: 0 | 1 | 2
+    /** 지원자의 반응 */
+    reply: string
+    /** 왜 좋은(나쁜) 선택인지 */
+    why: string
+  }[]
 }

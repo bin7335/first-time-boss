@@ -2,18 +2,19 @@
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { employeeById, furnitureById } from '../data'
+import { furnitureById } from '../data'
 import type { Palette } from '../engine/art/palette'
 import { SEASON_LOOK } from '../engine/art/palette'
-import { Bubble, Character, Marker } from '../engine/scene/Character'
 import { cellToWorld, placedCenter, worldToCell } from '../engine/scene/coords'
+import { crowd } from '../engine/scene/crowd'
 import { FurnitureMesh } from '../engine/scene/FurnitureMesh'
 import { LabelProjector } from '../engine/scene/labels'
 import { Room } from '../engine/scene/Room'
 import { levelOf, seasonOf } from '../engine/sim/economy'
 import { analyzeLayout, entryCell, footprint, occupancy, type Cell } from '../engine/sim/layout'
 import type { GameState, Placed } from '../engine/types'
-import { nearestHotspot, shopCast, shopHotspots, visitorIcon } from './cast'
+import { nearestHotspot, shopCast, shopHotspots } from './cast'
+import { ShopCrowd } from './ShopCrowd'
 import { heldPlaced, heldValid, player, previewLayout, useGame, type Held } from './store'
 import { GuideMark } from './Todo'
 import { frozen, TAN, TargetMark, Walker } from './walk'
@@ -92,6 +93,7 @@ function Live({ g }: { g: GameState }) {
   const cast = useMemo(() => shopCast(g), [g])
   const spots = useMemo(() => shopHotspots(g, cast), [g, cast])
   const occ = useMemo(() => occupancy(w, h, g.furniture), [w, h, g.furniture])
+  const nav = useMemo(() => ({ w, h, occ }), [w, h, occ])
   const doorX = entryCell(w, h).x - w / 2 + 0.5
 
   const open = (x: number, z: number) => {
@@ -114,32 +116,20 @@ function Live({ g }: { g: GameState }) {
       s.go('town')
       return
     }
+    // 걸어 다니는 직원·방문자는 지금 있는 자리를 기준으로 삼습니다.
+    for (const spot of spots) {
+      const b = crowd.tracked.get(spot.target.id)
+      if (b) {
+        spot.x = b.x
+        spot.z = b.z
+      }
+    }
     s.setTarget(nearestHotspot(spots, pose.x, pose.z)?.target ?? null)
   }
 
   return (
     <>
-      {cast.staff.map(({ member, mood, stand, line }) => (
-        <Character
-          key={member.uid}
-          look={employeeById[member.defId].look}
-          mood={mood}
-          position={[stand.x, 0, stand.z]}
-          facing={stand.facing}
-          seatY={stand.seatY}
-        >
-          {line && <Bubble y={stand.seatY ? 1.55 : 1.45}>{line}</Bubble>}
-        </Character>
-      ))}
-      {cast.visitors.map(({ visitor, stand }) => (
-        <Character key={visitor.id} look={visitor.avatar} position={[stand.x, 0, stand.z]} facing={stand.facing}>
-          <Marker>{visitorIcon(visitor)}</Marker>
-        </Character>
-      ))}
-      {cast.customers.map((c, i) => (
-        <Character key={i} look={c.look} mood={c.mood} position={[c.stand.x, 0, c.stand.z]} facing={c.stand.facing} seatY={c.stand.seatY} />
-      ))}
-      {cast.robot && <Character robot position={[cast.robot.x, 0, cast.robot.z]} facing={cast.robot.facing} />}
+      <ShopCrowd g={g} cast={cast} nav={nav} />
       <Walker look={g.founder} pose={player.shop} canStand={canStand} onStep={onStep} />
       <TargetMark />
       <GuideMark spots={spots} map="shop" />
@@ -255,7 +245,10 @@ function EditLayer({ g, held, palette }: { g: GameState; held: Held | null; pale
       {ghost && (
         <>
           <Tiles w={w} h={h} p={ghost} color={valid ? '#7fbf92' : '#e9788a'} opacity={0.75} />
-          <group position={[placedCenter(w, h, ghost)[0], 0.14, placedCenter(w, h, ghost)[1]]} rotation={[0, ghost.rot ? Math.PI / 2 : 0, 0]}>
+          <group
+            position={[placedCenter(w, h, ghost)[0], 0.14, placedCenter(w, h, ghost)[1]]}
+            rotation={[0, ghost.rot ? Math.PI / 2 : 0, 0]}
+          >
             <FurnitureMesh kind={furnitureById[ghost.defId].kind} palette={palette} />
           </group>
         </>

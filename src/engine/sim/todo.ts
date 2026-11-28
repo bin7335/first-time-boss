@@ -1,9 +1,10 @@
 // "이번 달 할 일" 목록. 지금 상태를 보고 무엇을 하면 좋을지 차례대로 골라 줍니다.
 // 화면과 무관한 순수 함수라서, 할 일을 늘리거나 순서를 바꿀 때는 이 파일만 고치면 됩니다.
 import { employeeById, furnitureById } from '../../data'
+import { josa } from '../josa'
 import type { FurnitureKind, GameState } from '../types'
-import { PROMO_COST } from './actions'
 import { creditLeft, forecastMonth, levelOf, runway } from './economy'
+import { canAfford, canStillAct, ENERGY_COST, PROMO_COST } from './energy'
 
 /** 할 일을 하러 가는 곳 */
 export type TodoPlace =
@@ -27,7 +28,7 @@ export interface Todo {
   /** 왜 하면 좋은지, 어디서 하는지 */
   why: string
   /** 드는 행동력 */
-  ap?: number
+  energy?: number
   /** 이미 끝낸 일(이번 달에 해낸 것을 보여 주려고 남깁니다) */
   done?: boolean
   /** 서둘러야 하는 일 */
@@ -40,13 +41,6 @@ const TIRED = 40
 /** 런웨이가 이 개월 수 이하면 돈 걱정을 알려 줍니다. */
 const LOW_RUNWAY = 3
 
-/** 이름 끝 글자의 받침에 맞춰 '와/과'를 고릅니다. */
-function wa(name: string): string {
-  const code = name.charCodeAt(name.length - 1) - 0xac00
-  if (code < 0 || code > 11171) return '와(과)'
-  return code % 28 === 0 ? '와' : '과'
-}
-
 export function monthTodos(g: GameState): Todo[] {
   if (g.phase !== 'explore') return []
   const list: Todo[] = []
@@ -54,7 +48,7 @@ export function monthTodos(g: GameState): Todo[] {
   const at = (furniture: FurnitureKind): TodoPlace => ({ kind: 'furniture', furniture })
   const lv = levelOf(g)
   const view = forecastMonth(g)
-  const canAct = g.ap > 0
+  const canAct = canStillAct(g)
 
   // 1. 급한 불부터
   if (view.tight === 'blocked') {
@@ -85,7 +79,7 @@ export function monthTodos(g: GameState): Todo[] {
       icon: '🍵',
       title: `지친 ${employeeById[s.defId].name} 챙기기`,
       why: '컨디션이 낮으면 일이 느려지고, 바닥이 이어지면 그만둬요.',
-      ap: 1,
+      energy: ENERGY_COST.care,
       urgent: s.condition < 20,
       place: { kind: 'staff', uid: s.uid },
     })
@@ -99,12 +93,12 @@ export function monthTodos(g: GameState): Todo[] {
     list.push({
       id: 'meet',
       icon: '🚪',
-      title: unmet.length > 1 ? `방문자 ${unmet.length}명과 이야기하기` : `${first.name}${wa(first.name)} 이야기하기`,
+      title: unmet.length > 1 ? `방문자 ${unmet.length}명과 이야기하기` : `${josa(first.name, '과', '와')} 이야기하기`,
       why:
         first.type === 'applicant'
           ? '일하고 싶다는 면접자예요. 이야기를 들어야 채용할 수 있어요.'
           : '제안을 들고 온 손님이에요. 들어 보고 받을지 정해요.',
-      ap: 1,
+      energy: ENERGY_COST.meet,
       place: { kind: 'visitor', id: first.id },
     })
   }
@@ -128,7 +122,7 @@ export function monthTodos(g: GameState): Todo[] {
         icon: '🍽️',
         title: '카운터에서 직접 서빙 돕기',
         why: `손님 ${view.demand}명 중 ${Math.round(view.cap.serveCap)}명만 서빙할 수 있어요. 대표가 도우면 이번 달 서빙이 늘어요.`,
-        ap: 1,
+        energy: ENERGY_COST.serve,
         place: at('counter'),
       })
       break
@@ -139,7 +133,7 @@ export function monthTodos(g: GameState): Todo[] {
         icon: '📣',
         title: '입간판에서 전단지 돌리기',
         why: `자리는 남는데 손님이 ${view.demand}명뿐이에요. 홍보하면 가게를 아는 사람이 늘어요. (${PROMO_COST}만원)`,
-        ap: 1,
+        energy: ENERGY_COST.promo,
         place: at('sign'),
       })
       break
@@ -197,13 +191,13 @@ export function monthTodos(g: GameState): Todo[] {
   }
 
   // 5. 남은 행동력으로 하면 좋은 일
-  if (canAct) {
+  if (canAfford(g, 'develop')) {
     list.push({
       id: 'develop',
       icon: '☕',
       title: '커피 머신에서 신메뉴 연구하기',
       why: g.rdPoints % 2 === 1 ? '한 번만 더 연구하면 결과가 나와요!' : '두 번 연구하면 새 메뉴가 생겨요.',
-      ap: 1,
+      energy: ENERGY_COST.develop,
       place: at('machine'),
     })
   }
@@ -229,14 +223,14 @@ export function monthTodos(g: GameState): Todo[] {
     icon: '📅',
     title: '대표 자리에서 결산하기',
     why: canAct
-      ? `행동력이 ${g.ap} 남았어요. 다 쓰고 결산하면 더 좋아요. 결산하면 다음 달로 넘어가요.`
-      : '행동력을 다 썼어요. 결산해서 이번 달 장사 결과를 확인해요.',
+      ? `행동력이 ${g.energy} 남았어요. 다 쓰고 결산하면 더 좋아요. 결산하면 다음 달로 넘어가요.`
+      : '행동력을 알뜰하게 다 썼어요. 결산해서 이번 달 장사 결과를 확인해요.',
     urgent: !canAct,
     place: at('ceoDesk'),
   })
 
-  // 행동력이 없으면 행동력 드는 일은 할 수 없으니 뺍니다.
-  const doable = list.filter((t) => t.done || !t.ap || canAct)
+  // 남은 행동력으로 할 수 없는 일은 뺍니다.
+  const doable = list.filter((t) => t.done || !t.energy || g.energy >= t.energy)
   return doable.filter((t) => t.place.kind !== 'furniture' || has(t.place.furniture))
 }
 

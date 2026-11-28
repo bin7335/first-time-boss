@@ -37,9 +37,9 @@ describe('이번 달 할 일', () => {
 
   it('행동력을 다 쓰면 행동력 드는 일은 빠지고 결산이 급한 일이 된다', () => {
     const g = fresh()
-    g.ap = 0
+    g.energy = 0
     const todos = monthTodos(g)
-    expect(todos.filter((t) => !t.done && t.ap)).toHaveLength(0)
+    expect(todos.filter((t) => !t.done && t.energy)).toHaveLength(0)
     expect(nextTodo(todos.filter((t) => t.id === 'settle'))?.urgent).toBe(true)
   })
 
