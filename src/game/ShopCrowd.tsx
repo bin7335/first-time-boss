@@ -28,7 +28,7 @@ import {
   type Nav,
   type Pt,
 } from './roam'
-import { frozen } from './walk'
+import { frozen, usePaused } from './walk'
 
 const WALK = 1.5
 /** 걷다가 대표에게 이만큼(초) 밀리면 왔던 길로 되돌아갑니다. */
@@ -125,6 +125,7 @@ function Roamer({
   const ref = useRef<Group>(null)
   const body = useBody(home.x, home.z, NPC_R, id)
   const [walking, setWalking] = useState(false)
+  const paused = usePaused()
   const [doing, setDoing] = useState<Doing | undefined>(homeDoing)
   const state = useRef<RoamState | null>(null)
   const live = useRef({ nav, pick, home, homeDoing })
@@ -233,7 +234,7 @@ function Roamer({
 
   return (
     <group ref={ref} position={[home.x, 0, home.z]} rotation={[0, home.facing, 0]}>
-      <Character look={look} mood={mood} robot={robot} walking={walking} doing={doing}>
+      <Character look={look} mood={mood} robot={robot} walking={walking && !paused} doing={doing}>
         {children}
       </Character>
     </group>
@@ -282,6 +283,7 @@ function Customer({
   const ref = useRef<Group>(null)
   const body = useBody(seat.x, seat.z, 0)
   const [mode, setMode] = useState<CustomerMode>('sit')
+  const paused = usePaused()
   const [look, setLook] = useState(firstLook)
   const state = useRef<CustomerState | null>(null)
   const live = useRef({ nav, seat, cap })
@@ -412,7 +414,7 @@ function Customer({
 
   return (
     <group ref={ref} position={[seat.x, 0, seat.z]} rotation={[0, seat.facing, 0]}>
-      <Character look={look} mood={mood} walking={mode === 'walk'} seatY={mode === 'sit' ? seat.seatY : undefined} />
+      <Character look={look} mood={mood} walking={mode === 'walk' && !paused} seatY={mode === 'sit' ? seat.seatY : undefined} />
     </group>
   )
 }

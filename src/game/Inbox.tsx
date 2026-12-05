@@ -2,9 +2,9 @@
 // 규칙(언제 들어오고 무엇이 바뀌는지)은 engine/sim/inbox.ts, 여기는 보여 주기와 대표의 몸동작만 맡습니다.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Btn, Chip, cx } from '../components/kit'
-import { inboxById } from '../data'
+import { ingredientById, inboxById } from '../data'
 import { answerInbox, missCall, senderName } from '../engine/sim/inbox'
-import type { GameState, InboxDef, InboxItem } from '../engine/types'
+import type { GameState, InboxDef, InboxEffect, InboxItem } from '../engine/types'
 import { sfx } from './sfx'
 import { useGame } from './store'
 
@@ -23,10 +23,23 @@ function choose(item: InboxItem, idx: number, after?: () => void) {
     api.toast(res.reason, 'bad')
     return
   }
-  sfx('good')
+  // toast('good')가 효과음도 함께 내요.
   if (res.message) api.toast(res.message, 'good')
+  else sfx('good')
   api.setInboxOpen(null)
   after ? after() : api.setPlayerAct(null)
+}
+
+/** 고르면 얻는 것. 손해(신뢰 하락 등)는 미리 알려 주지 않고 결과로 보여 줘요. */
+function gains(e: InboxEffect): string[] {
+  const out: string[] = []
+  if ((e.cash ?? 0) > 0) out.push(`+${e.cash}만`)
+  if ((e.trust ?? 0) > 0) out.push(`신뢰 +${e.trust}`)
+  if ((e.awareness ?? 0) > 0) out.push(`인지도 +${e.awareness}`)
+  if ((e.regulars ?? 0) > 0) out.push(`단골 +${e.regulars}`)
+  if ((e.condition ?? 0) > 0) out.push(`컨디션 +${e.condition}`)
+  for (const [id, qty] of Object.entries(e.stock ?? {})) if ((qty ?? 0) > 0) out.push(`${ingredientById[id]?.name ?? id} +${qty}`)
+  return out
 }
 
 function Options({ def, item, after }: { def: InboxDef; item: InboxItem; after?: () => void }) {
@@ -47,8 +60,15 @@ function Options({ def, item, after }: { def: InboxDef; item: InboxItem; after?:
             )}
           >
             <span className="flex-1">{o.label}</span>
-            {o.energy ? <Chip tone="accent">⚡{o.energy}</Chip> : null}
-            {o.effect.cash && o.effect.cash < 0 ? <Chip>{-o.effect.cash}만</Chip> : null}
+            <span className="flex shrink-0 flex-wrap justify-end gap-1">
+              {gains(o.effect).map((t) => (
+                <Chip key={t} tone="leaf">
+                  {t}
+                </Chip>
+              ))}
+              {o.energy ? <Chip tone="accent">⚡{o.energy}</Chip> : null}
+              {o.effect.cash && o.effect.cash < 0 ? <Chip>-{-o.effect.cash}만</Chip> : null}
+            </span>
           </button>
         )
       })}
@@ -74,12 +94,13 @@ function Card({ tone, children }: { tone: 'call' | 'chat' | 'complaint'; childre
 
 // ───────── 📞 전화 ─────────
 
-function CallCard({ item, def }: { item: InboxItem; def: InboxDef }) {
+function CallCard({ item, def, paused }: { item: InboxItem; def: InboxDef; paused: boolean }) {
   const [talking, setTalking] = useState(false)
   const [left, setLeft] = useState(RING_SEC)
 
+  // 창이 열려 가려진 동안에는 벨이 멈췄다가, 창을 닫으면 남은 시간부터 이어서 울려요.
   useEffect(() => {
-    if (talking) return
+    if (talking || paused) return
     if (left % 2 === 0) sfx('ring')
     if (left <= 0) {
       const api = useGame.getState()
@@ -92,7 +113,7 @@ function CallCard({ item, def }: { item: InboxItem; def: InboxDef }) {
     }
     const id = window.setTimeout(() => setLeft((n) => n - 1), 1000)
     return () => window.clearTimeout(id)
-  }, [left, talking, item.uid, def.from])
+  }, [left, talking, paused, item.uid, def.from])
 
   // 통화 중에는 대표가 휴대폰을 귀에 댑니다. 카드가 사라지면(창이 열려 가려지면) 내려놓아요.
   useEffect(() => {
@@ -279,12 +300,18 @@ export function InboxLayer() {
   const hidden = useGame(hiddenNow)
   useBanner()
   const item = g?.inbox?.[0]
-  if (!g || !item || hidden) return null
+  if (!g || !item) return null
   const def = inboxById[item.defId]
   if (!def) return null
+  // 창이 열려도 카드를 없애지 않고 숨겨 둬요. 그래야 통화 중이던 상태와 남은 벨 시간이 그대로 남아요.
   return (
-    <div className="pointer-events-none absolute bottom-[4.25rem] right-[4.6rem] z-30 flex flex-col items-end gap-2 max-sm:bottom-24 max-sm:right-3">
-      {def.channel === 'call' && <CallCard key={item.uid} item={item} def={def} />}
+    <div
+      className={cx(
+        'pointer-events-none absolute bottom-[4.25rem] right-[4.6rem] z-30 flex flex-col items-end gap-2 max-sm:bottom-24 max-sm:right-3',
+        hidden && 'hidden',
+      )}
+    >
+      {def.channel === 'call' && <CallCard key={item.uid} item={item} def={def} paused={hidden} />}
       {def.channel === 'chat' && <ChatCard key={item.uid} item={item} def={def} g={g} />}
       {def.channel === 'complaint' && <ComplaintCard key={item.uid} item={item} def={def} />}
     </div>

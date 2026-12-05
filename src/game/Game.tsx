@@ -12,6 +12,7 @@ import { ShopWorld } from './ShopWorld'
 import { useGame } from './store'
 import { TownWorld } from './TownWorld'
 import { FOV } from './walk'
+import { topCloser } from './ui'
 
 const palette = paletteById('cream')
 
@@ -31,7 +32,7 @@ export function Game() {
         interact: () => useGame.getState().interact(),
         escape: () => {
           const s = useGame.getState()
-          if (s.modal) s.close()
+          if (s.modal) (topCloser() ?? s.close)()
           else if (s.edit?.held) s.dropHeld()
           else if (s.edit) s.exitEdit()
         },

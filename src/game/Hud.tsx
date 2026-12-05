@@ -130,7 +130,7 @@ export function Hud() {
   const go = useGame((s) => s.go)
   const enterEdit = useGame((s) => s.enterEdit)
   const interact = useGame((s) => s.interact)
-  const [touch] = useState(() => window.matchMedia('(pointer: coarse)').matches)
+  const [touch] = useState(() => window.matchMedia('(any-pointer: coarse)').matches)
   const near = useNearSpot(map === 'town')
   const narrow = useNarrow()
   const [more, setMore] = useState(false)

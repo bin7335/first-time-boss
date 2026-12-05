@@ -18,7 +18,7 @@ import { Quiz } from './Quiz'
 import { RecipeMemory } from './RecipeMemory'
 import { ServeRush } from './ServeRush'
 import { ShisenMatch } from './ShisenMatch'
-import { ANIMAL_EMOJI, pickOne } from './util'
+import { ANIMAL_EMOJI, pickOne, type DoneExtra } from './util'
 
 type Variant = 'serve' | 'memory' | 'brew' | 'quiz' | 'cards' | 'interview' | 'shisen'
 
@@ -96,7 +96,7 @@ export function PlayModal({ kind, vid }: { kind: PlayKind; vid?: string }) {
   })
   const [variant] = useState(() => variantOf(kind))
   const [stage, setStage] = useState<'intro' | 'game' | 'result'>('intro')
-  const [result, setResult] = useState<{ grade: Grade; score: number; max: number; message?: string; resting?: boolean } | null>(null)
+  const [result, setResult] = useState<{ grade: Grade; score: number; max: number; unit?: string; message?: string; resting?: boolean } | null>(null)
   const info = INFO[variant]
   const isInterview = kind === 'interview'
 
@@ -135,8 +135,8 @@ export function PlayModal({ kind, vid }: { kind: PlayKind; vid?: string }) {
   )
 
   const onDone = useCallback(
-    (score: number, max: number) => {
-      const grade = gradeOf(score, max)
+    (score: number, max: number, extra?: DoneExtra) => {
+      const grade = extra?.grade ?? gradeOf(score, max)
       const known = useGame.getState().g?.unlockedMenus.length ?? 0
       const res = commit(grade)
       if (!res.ok) {
@@ -148,7 +148,7 @@ export function PlayModal({ kind, vid }: { kind: PlayKind; vid?: string }) {
       const fresh = after && after.unlockedMenus.length > known ? after.unlockedMenus[after.unlockedMenus.length - 1] : null
       const resting = !!fresh && !after!.activeMenus.includes(fresh)
       if (res.ok) sfx(grade === 'great' ? 'great' : grade === 'good' ? 'good' : 'open')
-      setResult({ grade, score, max, message: res.message, resting })
+      setResult({ grade, score, max, unit: extra?.unit, message: res.message, resting })
       setStage('result')
     },
     [commit, leave],
@@ -235,7 +235,7 @@ export function PlayModal({ kind, vid }: { kind: PlayKind; vid?: string }) {
         <div className="text-6xl leading-none">{label.emoji}</div>
         <div className="mt-2 font-display text-2xl">{label.name}!</div>
         <div className="mt-1 text-sm text-ink-soft">
-          {result.score} / {result.max}점
+          {result.unit ? `${result.unit} ${result.score} / ${result.max}` : `${result.score} / ${result.max}점`}
         </div>
       </div>
       <Box>

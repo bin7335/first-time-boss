@@ -413,7 +413,7 @@ export interface GameState {
   /** serveBonus: 서빙 미니게임으로 얻은 추가 서빙 처리량 */
   /** tidy: 창고 정리로 월말에 살리는 신선 재료 비율(0이면 정리 안 함) */
   /** inboxCount: 이번 달 들어온 업무 수 · sinceInbox: 마지막 업무 뒤로 한 일 수 */
-  month: { helped: boolean; promos: number; serveBonus?: number; tidy?: number; inboxCount?: number; sinceInbox?: number }
+  month: { helped: boolean; promos: number; serveBonus?: number; tidy?: number; inboxCount?: number; sinceInbox?: number; inboxCalls?: number }
   /** 한 달 안에 들어오는 작은 업무(전화·메신저·컴플레인). 예전 저장에는 없어요. */
   inbox?: InboxItem[]
   /** 업무 알림 전용 난수 상태. 장사 규칙의 난수 흐름(rngState)을 건드리지 않으려고 따로 둡니다. */

@@ -1,9 +1,16 @@
 // 미니게임들이 함께 쓰는 작은 도구. 미니게임의 무작위는 화면 쪽 일이라 규칙의 난수(rng.ts)와 섞지 않습니다.
-import type { AnimalKind } from '../../engine/types'
+import type { AnimalKind, Grade } from '../../engine/types'
 
-/** 게임이 끝나면 점수와 만점을 알려 줍니다. 등급은 바깥(창)에서 매겨요. */
+/** 결과 화면에 점수 대신 보여 줄 말과, 게임이 직접 매긴 등급 */
+export interface DoneExtra {
+  /** 예: '치운 짝' → "치운 짝 12 / 16" */
+  unit?: string
+  grade?: Grade
+}
+
+/** 게임이 끝나면 점수와 만점을 알려 줍니다. 등급은 보통 바깥(창)에서 매겨요. */
 export interface GameProps {
-  onDone: (score: number, max: number) => void
+  onDone: (score: number, max: number, extra?: DoneExtra) => void
 }
 
 export function shuffle<T>(list: readonly T[]): T[] {

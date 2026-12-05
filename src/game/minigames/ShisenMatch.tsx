@@ -26,7 +26,8 @@ export function ShisenMatch({ onDone }: GameProps) {
     done.current = true
     // 다 치우면 최고, 75% 이상 좋아요, 그 아래 아쉬워요
     const ratio = pairs / total
-    window.setTimeout(() => onDone(ratio >= 1 ? 10 : ratio >= 0.75 ? 6 : 3, 10), 450)
+    const grade = ratio >= 1 ? 'great' : ratio >= 0.75 ? 'good' : 'poor'
+    window.setTimeout(() => onDone(pairs, total, { unit: '치운 짝', grade }), 450)
   }
 
   useEffect(() => {

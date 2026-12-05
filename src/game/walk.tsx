@@ -25,6 +25,11 @@ export function frozen(): boolean {
   return !!s.modal || !!s.fade || !!s.edit || s.g?.phase !== 'explore' || !!s.g?.announce
 }
 
+/** frozen()을 화면이 따라 바뀌게 읽어요(창이 열리면 다시 그림). */
+export function usePaused(): boolean {
+  return useGame((s) => !!s.modal || !!s.fade || !!s.edit || s.g?.phase !== 'explore' || !!s.g?.announce)
+}
+
 /**
  * 대표 캐릭터. pose를 직접 고치며 걷고, 매 프레임 onStep으로 현재 위치를 알려 줍니다.
  * canStand(x, z)가 false인 곳으로는 가지 않습니다(가구·벽). 다른 사람과도 겹치지 않아요.

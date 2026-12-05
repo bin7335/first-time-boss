@@ -1,7 +1,11 @@
 // 게임 창(모달)들이 함께 쓰는 부품.
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Btn, cx, Panel } from '../components/kit'
 import { GLOSSARY } from '../data/glossary'
+
+/** 지금 열린 창들의 '닫기'. Esc는 맨 위 창의 닫기 버튼과 똑같이 동작해요(원래 창으로 돌아가기 등). */
+const closers: (() => void)[] = []
+export const topCloser = (): (() => void) | undefined => closers[closers.length - 1]
 
 /** 화면 가운데에 뜨는 창 */
 export function Sheet({
@@ -21,6 +25,14 @@ export function Sheet({
   footer?: ReactNode
   children: ReactNode
 }) {
+  useEffect(() => {
+    if (!onClose) return
+    closers.push(onClose)
+    return () => {
+      const i = closers.lastIndexOf(onClose)
+      if (i >= 0) closers.splice(i, 1)
+    }
+  }, [onClose])
   return (
     <div className="absolute inset-0 z-30 flex items-center justify-center bg-ink/30 p-3" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={title} className={cx('w-full', wide ? 'max-w-3xl' : 'max-w-xl')} onClick={(e) => e.stopPropagation()}>

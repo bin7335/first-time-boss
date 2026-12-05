@@ -1,15 +1,15 @@
 // 한 달 안에 들어오는 작은 업무: 📞 전화 · 💬 메신저 · 😠 컴플레인.
 // 행동력을 쓰는 일을 마칠 때만 확률로 들어오고, 너무 자주 뜨지 않게 아래 규칙으로 막습니다.
-//  1) 일을 마친 직후 50% 확률   2) 하나가 뜨면 다른 일을 한 번 더 해야 다음 것이 뜸
-//  3) 처리 안 한 업무가 있으면 새로 뜨지 않음   4) 한 달에 최대 4건
+//  1) 일을 마친 직후 30% 확률   2) 하나가 뜨면 다른 일을 두 번 더 해야 다음 것이 뜸
+//  3) 처리 안 한 업무가 있으면 새로 뜨지 않음   4) 한 달에 최대 2건   5) 전화는 한 달에 1통까지
 import { employeeById, INBOX, inboxById, menuById } from '../../data'
 import type { GameState, InboxDef, InboxEffect, InboxItem } from '../types'
 import { pick, pickWeighted, rand } from './rng'
 
-export const INBOX_CHANCE = 0.5
-export const INBOX_PER_MONTH = 4
+export const INBOX_CHANCE = 0.3
+export const INBOX_PER_MONTH = 2
 /** 업무 하나가 뜬 뒤 다음 업무가 뜰 수 있기까지 해야 하는 일 수 */
-const GAP = 2
+const GAP = 3
 /** 결산 때까지 답하지 않으면 */
 export const IGNORE_PENALTY = { chatCondition: -5, complaintTrust: -2 }
 
@@ -26,6 +26,7 @@ function withRng<T>(g: GameState, fn: (r: { rngState: number }) => T): T {
 }
 
 function eligible(g: GameState, def: InboxDef): boolean {
+  if (def.channel === 'call' && (g.month.inboxCalls ?? 0) >= 1) return false
   if (def.needs?.staff && !g.staff.some((s) => !s.temp)) return false
   const ing = def.needs?.ingredient
   if (ing && !g.activeMenus.some((id) => (menuById[id]?.recipe[ing] ?? 0) > 0)) return false
@@ -53,6 +54,7 @@ export function rollInbox(g: GameState): void {
   if (def.channel === 'chat') item.staffUid = withRng(g, (r) => pick(r, g.staff.filter((s) => !s.temp))).uid
   g.inbox = [...inboxOf(g), item]
   g.month.inboxCount = count + 1
+  if (def.channel === 'call') g.month.inboxCalls = (g.month.inboxCalls ?? 0) + 1
   g.month.sinceInbox = 0
 }
 

@@ -100,10 +100,21 @@ function Pair({ children }: { children: (side: 1 | -1) => ReactNode }) {
   )
 }
 
-function Ears({ kind, fur, accent }: { kind: AnimalKind; fur: string; accent: string }) {
+function Ears({ kind, fur, accent, phone }: { kind: AnimalKind; fur: string; accent: string; phone?: boolean }) {
   switch (kind) {
     case 'dog':
-      return <Pair>{(d) => <S p={[d * 0.33, HEAD_Y - 0.03, -0.02]} s={[0.075, 0.2, 0.13]} c={accent} rot={[0, 0, d * 0.22]} />}</Pair>
+      // 전화할 때는 휴대폰이 보이게 오른쪽 귀를 뒤로 젖혀요.
+      return (
+        <Pair>
+          {(d) =>
+            phone && d === 1 ? (
+              <S p={[0.27, HEAD_Y + 0.06, -0.14]} s={[0.075, 0.2, 0.13]} c={accent} rot={[-1.05, 0, 0.75]} />
+            ) : (
+              <S p={[d * 0.33, HEAD_Y - 0.03, -0.02]} s={[0.075, 0.2, 0.13]} c={accent} rot={[0, 0, d * 0.22]} />
+            )
+          }
+        </Pair>
+      )
     case 'cat':
       return (
         <Pair>
@@ -722,7 +733,7 @@ export function Character({
                   <group ref={head} position={[0, 0.5, 0]}>
                     <group position={[0, -0.5, 0]}>
                       <S p={[0, HEAD_Y, 0]} s={HEAD} c={body.fur} />
-                      <Ears kind={body.animal} fur={body.fur} accent={body.accent} />
+                      <Ears kind={body.animal} fur={body.fur} accent={body.accent} phone={act === 'phone'} />
                       <Face kind={body.animal} accent={body.accent} ink={body.ink} mood={mood} eyes={eyes} />
                     </group>
                   </group>
