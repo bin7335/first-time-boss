@@ -1,7 +1,8 @@
 // 매장 안에 누가 어디에 서 있는지, 그리고 대표가 무엇에 말을 걸 수 있는지를 계산합니다.
 // 게임 상태에서 바로 뽑아내는 순수 계산이라, 상태가 바뀌면 그대로 다시 부르면 됩니다.
 import { employeeById, furnitureById, inboxById } from '../data'
-import { FOUNDER_LOOKS, type Mood } from '../engine/art/animals'
+import type { Mood } from '../engine/art/animals'
+import { customerLook } from '../engine/art/customers'
 import { josa } from '../engine/josa'
 import { cellToWorld, placedCenter } from '../engine/scene/coords'
 import { layoutOf, levelOf } from '../engine/sim/economy'
@@ -23,14 +24,6 @@ export interface Cast {
   customers: { look: AvatarLook; mood: Mood; stand: Stand }[]
   robot: Stand | null
 }
-
-const EXTRA_LOOKS: AvatarLook[] = [
-  { animal: 'penguin', fur: '#5d6b86', accent: '#ffffff', outfit: '#f6c85f' },
-  { animal: 'otter', fur: '#b98f72', accent: '#f3e0cc', outfit: '#9fd3c0' },
-  { animal: 'owl', fur: '#b9a48c', accent: '#f6ead9', outfit: '#5b6b8c' },
-  { animal: 'fox', fur: '#f2a676', accent: '#fff4e6', outfit: '#c5b4ea' },
-  { animal: 'cat', fur: '#cfd3dc', accent: '#ffffff', outfit: '#f3a6a0' },
-]
 
 /** 가구 종류별 앉는 자리(가구 중심 기준). 가구 스툴 위치와 맞춰져 있습니다. */
 const SEATS: Partial<Record<FurnitureKind, { ox: number; oz: number; facing: number; seatY: number }[]>> = {
@@ -181,11 +174,9 @@ export function shopCast(g: GameState): Cast {
     ;[seats[i], seats[j]] = [seats[j], seats[i]]
   }
   const fill = Math.min(0.85, Math.max(0.2, 0.2 + g.awareness / 170 + g.regulars / 500))
-  const looks = [...FOUNDER_LOOKS.map((f) => f.look), ...EXTRA_LOOKS].filter(
-    (l) => l.animal !== g.founder.animal || l.outfit !== g.founder.outfit,
-  )
+  // 손님 모습은 동물·털빛·옷·소품·키를 섞어 그때그때 뽑습니다(같은 달·같은 배치면 늘 같은 손님). 대표와 헷갈리는 모습은 빼요.
   const customers: Cast['customers'] = seats.slice(0, Math.min(16, Math.round(seats.length * fill))).map((stand) => ({
-    look: looks[Math.floor(rnd() * looks.length)],
+    look: customerLook(rnd, g.founder),
     mood: rnd() < g.trust / 140 ? 'happy' : 'normal',
     stand,
   }))

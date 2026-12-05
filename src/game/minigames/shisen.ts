@@ -1,9 +1,10 @@
 // 재료 짝 잇기 판의 규칙: 길 찾기(두 번까지 꺾임, 판 바깥으로 돌아가기 가능), 풀 수 있는 판 만들기, 섞기.
 import { shuffle } from './util'
 
-export const ITEMS = ['🫘', '🥛', '🧈', '🌾', '🍓', '🍃', '☕', '🍪']
-export const COLS = 8
-export const ROWS = 4
+/** 재료 15가지 × 4장 = 60칸(10×6) */
+export const ITEMS = ['🫘', '🥛', '🧈', '🌾', '🍓', '🍃', '☕', '🍪', '🍫', '🧁', '🍰', '🥐', '🧊', '🍮', '🍩']
+export const COLS = 10
+export const ROWS = 6
 
 export type Pt = { r: number; c: number }
 /** 빈칸은 -1 */

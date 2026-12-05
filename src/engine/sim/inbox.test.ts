@@ -4,7 +4,7 @@ import { EMPLOYEES, INBOX } from '../../data'
 import type { GameState } from '../types'
 import * as act from './actions'
 import { answerInbox, INBOX_PER_MONTH, missCall, rollInbox, settleInbox } from './inbox'
-import { findPath } from '../../game/minigames/shisen'
+import { anyMove, findPath, makeBoard } from '../../game/minigames/shisen'
 
 function fresh(seed = 7): GameState {
   return act.newGame({
@@ -141,21 +141,40 @@ describe('창고 정리', () => {
 })
 
 describe('재료 짝 잇기 길 찾기', () => {
-  // 8×4 판, -1은 빈칸
-  const board = (rows: string[]) => rows.join('').split('').map((ch) => (ch === '.' ? -1 : Number(ch)))
+  // 10×6 판, -1은 빈칸. 적지 않은 줄은 빈칸으로 채워요.
+  const board = (rows: string[]) =>
+    [...rows, ...Array(6 - rows.length).fill('..........')].join('').split('').map((ch) => (ch === '.' ? -1 : Number(ch)))
+
+  it('판 크기', () => {
+    expect(board([])).toHaveLength(60)
+  })
 
   it('바로 옆, 한 번 꺾임, 바깥으로 돌아가기', () => {
-    const b = board(['11......', '........', '........', '........'])
+    const b = board(['11........'])
     expect(findPath(b, { r: 0, c: 0 }, { r: 0, c: 1 })).toHaveLength(2)
-    const c = board(['1.......', '........', '.......1', '........'])
-    expect(findPath(c, { r: 0, c: 0 }, { r: 2, c: 7 })?.length).toBe(3)
+    const c = board(['1.........', '..........', '.........1'])
+    expect(findPath(c, { r: 0, c: 0 }, { r: 2, c: 9 })?.length).toBe(3)
     // 가운데가 막혀 있어도 판 위쪽 바깥으로 돌아갈 수 있어요.
-    const d = board(['12222221', '22222222', '22222222', '22222222'])
-    expect(findPath(d, { r: 0, c: 0 }, { r: 0, c: 7 })).not.toBeNull()
+    const d = board(['1222222221', '2222222222', '2222222222', '2222222222', '2222222222', '2222222222'])
+    expect(findPath(d, { r: 0, c: 0 }, { r: 0, c: 9 })).not.toBeNull()
   })
 
   it('세 번 꺾여야 하면 이을 수 없다', () => {
-    const b = board(['22222222', '21222222', '22222212', '22222222'])
-    expect(findPath(b, { r: 1, c: 1 }, { r: 2, c: 6 })).toBeNull()
+    const b = board(['2222222222', '2122222222', '2222222212', '2222222222', '2222222222', '2222222222'])
+    expect(findPath(b, { r: 1, c: 1 }, { r: 2, c: 8 })).toBeNull()
+  })
+
+  it('만든 판은 끝까지 치울 수 있다', () => {
+    for (let k = 0; k < 20; k++) {
+      const b = makeBoard()
+      expect(b).toHaveLength(60)
+      for (;;) {
+        if (b.every((x) => x < 0)) break
+        const m = anyMove(b)
+        expect(m).not.toBeNull()
+        b[m![0]] = -1
+        b[m![1]] = -1
+      }
+    }
   })
 })

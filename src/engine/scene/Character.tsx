@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef, type ReactNode, type Ref } from 'react'
 import * as THREE from 'three'
 import type { Mood } from '../art/animals'
-import type { AnimalKind, AvatarLook } from '../types'
+import type { AnimalKind, AvatarLook, BagKind, HatKind } from '../types'
 import { Label } from './labels'
 import { toonGradient } from './toon'
 
@@ -17,6 +17,12 @@ const CONE = new THREE.ConeGeometry(1, 1, 14)
 const CYL = new THREE.CylinderGeometry(1, 1, 1, 12)
 const ARC = new THREE.TorusGeometry(1, 0.3, 6, 12, Math.PI)
 const BOX = new THREE.BoxGeometry(1, 1, 1)
+// 소품용(모자·안경·목도리)
+const DOME_CAP = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, 1.05)
+const DOME_BEANIE = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, 1.2)
+const RING = new THREE.TorusGeometry(1, 0.16, 6, 16)
+const BRIM = new THREE.TorusGeometry(1, 0.12, 6, 18)
+const SCARF = new THREE.TorusGeometry(1, 0.32, 8, 16)
 
 const toonMats = new Map<string, THREE.MeshToonMaterial>()
 function toon(color: string): THREE.MeshToonMaterial {
@@ -82,6 +88,7 @@ function Box({ p, s, c, rot, plain }: ShapeProps) {
 const HEAD_Y = 0.74
 const HEAD: V3 = [0.33, 0.295, 0.31]
 const PINK = '#f7b6c2'
+const GLASSES = '#4a3a33'
 const BEAK = '#f6b25c'
 
 /** 머리 표면 위의 점(얼굴 부품을 붙일 때 사용). x·y는 머리 중심 기준 */
@@ -198,6 +205,7 @@ function Face({
   ink,
   mood,
   eyes,
+  glasses,
 }: {
   kind: AnimalKind
   accent: string
@@ -205,6 +213,8 @@ function Face({
   mood: Mood
   /** 눈 묶음(깜빡임용) */
   eyes?: Ref<THREE.Group>
+  /** 동그란 안경 */
+  glasses?: boolean
 }) {
   const bird = kind === 'penguin' || kind === 'owl'
   const eyeX = kind === 'owl' ? 0.125 : 0.118
@@ -242,6 +252,24 @@ function Face({
           </Pair>
         </group>
       </group>
+
+      {/* 안경: 눈을 감아도 안경은 그대로 있게 눈 묶음 밖에 둡니다. */}
+      {glasses && (
+        <>
+          <Pair>
+            {(d) => (
+              <mesh
+                geometry={RING}
+                material={flat(GLASSES)}
+                position={onHead(d * eyeX, eyeY, lift + 0.014)}
+                rotation={[0, d * 0.35, 0]}
+                scale={0.06}
+              />
+            )}
+          </Pair>
+          <Box p={onHead(0, eyeY + 0.012, lift + 0.01)} s={[eyeX * 2 - 0.12, 0.012, 0.012]} c={GLASSES} plain />
+        </>
+      )}
 
       {/* 볼터치 */}
       {!bird && (
@@ -290,6 +318,68 @@ function Tail({ kind, fur, accent }: { kind: AnimalKind; fur: string; accent: st
     default:
       return null
   }
+}
+
+/** 모자. 머리 묶음 안에 그려서 고개를 돌리면 함께 움직입니다. */
+function Hat({ kind, color, animal }: { kind: HatKind; color: string; animal: AnimalKind }) {
+  const band = mix(color, '#3d2b24', 0.22)
+  switch (kind) {
+    case 'cap':
+      // 머리에 꼭 맞는 둥근 모자를 살짝 뒤로 젖혀 이마·눈이 보이게 하고, 앞에 챙을 답니다.
+      return (
+        <>
+          <mesh geometry={DOME_CAP} material={toon(color)} position={[0, HEAD_Y + 0.005, -0.005]} rotation={[-0.2, 0, 0]} scale={[0.35, 0.32, 0.335]} castShadow />
+          <Tube p={[0, HEAD_Y + 0.2, 0.28]} s={[0.16, 0.014, 0.13]} c={band} rot={[0.16, 0, 0]} />
+          <S p={[0, HEAD_Y + 0.315, -0.065]} s={0.022} c={band} low />
+        </>
+      )
+    case 'beanie':
+      return (
+        <group position={[0, HEAD_Y, 0]} rotation={[-0.15, 0, 0]}>
+          <mesh geometry={DOME_BEANIE} material={toon(color)} scale={[0.355, 0.33, 0.34]} castShadow />
+          <mesh geometry={BRIM} material={toon(band)} position={[0, 0.118, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[0.335, 0.32, 0.32]} />
+          {/* 토끼는 두 귀 사이가 좁아 방울을 달지 않아요. */}
+          {animal !== 'rabbit' && <S p={[0, 0.345, 0]} s={0.065} c={mix(color, '#ffffff', 0.35)} low />}
+        </group>
+      )
+    case 'beret':
+      return (
+        <>
+          <S p={[0.03, HEAD_Y + 0.25, -0.03]} s={[0.29, 0.075, 0.27]} c={color} rot={[-0.2, 0, -0.22]} />
+          <S p={[0.01, HEAD_Y + 0.325, -0.04]} s={0.024} c={band} low />
+        </>
+      )
+  }
+}
+
+/** 목도리 */
+function Scarf({ color }: { color: string }) {
+  const shade = mix(color, '#3d2b24', 0.15)
+  return (
+    <>
+      <mesh geometry={SCARF} material={toon(color)} position={[0, 0.465, 0]} rotation={[Math.PI / 2 - 0.1, 0, 0]} scale={[0.178, 0.17, 0.17]} castShadow />
+      <Box p={[0.095, 0.37, 0.168]} s={[0.07, 0.15, 0.03]} c={shade} rot={[0.15, 0, 0.1]} />
+    </>
+  )
+}
+
+/** 가방: 등에 메는 배낭, 또는 어깨에 비스듬히 메는 작은 가방 */
+function Bag({ kind, color }: { kind: BagKind; color: string }) {
+  const strap = mix(color, '#3d2b24', 0.3)
+  if (kind === 'backpack')
+    return (
+      <>
+        <Box p={[0, 0.33, -0.2]} s={[0.24, 0.25, 0.11]} c={color} />
+        <Box p={[0, 0.27, -0.26]} s={[0.15, 0.1, 0.03]} c={strap} />
+        <Pair>{(d) => <Box p={[d * 0.1, 0.36, 0.15]} s={[0.035, 0.2, 0.02]} c={strap} rot={[-0.3, 0, 0]} />}</Pair>
+      </>
+    )
+  return (
+    <>
+      <Box p={[0, 0.33, 0.18]} s={[0.03, 0.34, 0.015]} c={strap} rot={[-0.1, 0, 0.7]} />
+      <Box p={[0.13, 0.2, 0.15]} s={[0.11, 0.09, 0.05]} c={color} />
+    </>
+  )
 }
 
 function Robot() {
@@ -463,6 +553,8 @@ export function Character({
   const propL = useRef<THREE.Group>(null)
   const propR = useRef<THREE.Group>(null)
   const phase = useMemo(() => Math.random() * 10, [])
+  // 손님마다 키가 조금씩 달라요(아이 손님은 작게).
+  const size = robot ? scale : scale * (look?.scale ?? 1)
   const seated = seatY !== undefined
   const act = seated ? undefined : doing
   /** 지금 자세와 동작 진행 상태(프레임마다 고쳐 씁니다) */
@@ -550,7 +642,7 @@ export function Character({
       want.headX += -sip * 0.12
       want.headY *= 1 - sip
       want.lean = tired ? 0.14 : 0.03
-      want.y = seatY / scale - 0.15 + Math.sin(t * 2.2) * 0.004
+      want.y = seatY / size - 0.15 + Math.sin(t * 2.2) * 0.004
     } else if (act === 'carry' || act === 'serve') {
       // 쟁반: 두 손으로 받쳐 들고, 테이블 앞에서는 높이 들어 올려 내려놓습니다.
       const lift = act === 'serve' ? Math.sin(Math.min(1, a.since / 1.5) * Math.PI) : 0
@@ -705,10 +797,10 @@ export function Character({
   return (
     <group position={position}>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]}>
-        <circleGeometry args={[0.27 * scale, 20]} />
+        <circleGeometry args={[0.27 * size, 20]} />
         <meshBasicMaterial color="#5b4636" transparent opacity={0.13} depthWrite={false} />
       </mesh>
-      <group rotation={[0, facing, 0]} scale={scale}>
+      <group rotation={[0, facing, 0]} scale={size}>
         <group ref={root}>
           {body && (
             <>
@@ -730,6 +822,8 @@ export function Character({
                   <S p={[0, 0.3, 0]} s={[0.2, 0.21, 0.175]} c={body.outfit} />
                   <S p={[0, 0.2, 0]} s={[0.185, 0.1, 0.165]} c={mix(body.outfit, '#3d2b24', 0.18)} />
                   <Box p={[0, 0.29, 0.168]} s={[0.11, 0.08, 0.02]} c={mix(body.outfit, '#ffffff', 0.6)} />
+                  {body.scarf && <Scarf color={body.scarf} />}
+                  {body.bag && <Bag kind={body.bag} color={body.bagColor ?? mix(body.outfit, '#3d2b24', 0.35)} />}
                   {/* 팔 */}
                   <group ref={armL} position={[-0.2, 0.4, 0]} rotation={[0, 0, -ARM_OUT]}>
                     <S p={[0, -0.08, 0]} s={[0.055, 0.1, 0.055]} c={body.outfit} />
@@ -767,7 +861,8 @@ export function Character({
                     <group position={[0, -0.5, 0]}>
                       <S p={[0, HEAD_Y, 0]} s={HEAD} c={body.fur} />
                       <Ears kind={body.animal} fur={body.fur} accent={body.accent} phone={act === 'phone'} />
-                      <Face kind={body.animal} accent={body.accent} ink={body.ink} mood={mood} eyes={eyes} />
+                      <Face kind={body.animal} accent={body.accent} ink={body.ink} mood={mood} eyes={eyes} glasses={body.glasses} />
+                      {body.hat && <Hat kind={body.hat} color={body.hatColor ?? mix(body.outfit, '#3d2b24', 0.2)} animal={body.animal} />}
                     </group>
                   </group>
                 </>

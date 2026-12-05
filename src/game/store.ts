@@ -28,6 +28,8 @@ export type Modal =
   | { id: 'board' }
   | { id: 'system' }
   | { id: 'staff'; uid: string }
+  /** 직원 목록 */
+  | { id: 'team' }
   | { id: 'visitor'; vid: string }
   /** 미니게임. vid는 면접을 볼 방문자, 또는 커피를 건넬 직원 */
   | { id: 'play'; kind: PlayKind; vid?: string }

@@ -324,7 +324,7 @@ export function fireStaff(g: GameState, staffUid: string): Result {
   if (pay > 0) g.trust = Math.max(0, g.trust - 1)
   g.staff = g.staff.filter((x) => x.uid !== staffUid)
   const name = employeeById[s.defId].name
-  return ok(pay > 0 ? `${josa(name, '과', '와')} 작별했어요. 갑작스러운 이별이라 한 달 치 월급 ${pay}만원을 챙겨 줬어요.` : `${josa(name, '과', '와')} 작별했어요.`)
+  return ok(pay > 0 ? `${josa(name, '을', '를')} 해고했어요. 해고 수당으로 한 달 치 월급 ${pay}만원을 줬어요.` : `${josa(name, '을', '를')} 해고했어요.`)
 }
 
 // ───────── 무료 행동: 가구·AI 도구·메뉴·발주·확장·대출 ─────────

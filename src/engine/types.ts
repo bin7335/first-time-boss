@@ -33,11 +33,27 @@ export interface MenuDef {
 
 export type AnimalKind = 'dog' | 'fox' | 'bear' | 'rabbit' | 'cat' | 'penguin' | 'otter' | 'owl' | 'deer' | 'hamster'
 
+export type HatKind = 'cap' | 'beanie' | 'beret'
+export type BagKind = 'backpack' | 'crossbody'
+
 export interface AvatarLook {
   animal: AnimalKind
   fur: string
   accent: string
   outfit: string
+  // ── 아래는 모두 선택 항목(손님을 다양하게 보이게 하는 소품). 없으면 예전 모습 그대로입니다. ──
+  /** 모자 종류와 색 */
+  hat?: HatKind
+  hatColor?: string
+  /** 동그란 안경 */
+  glasses?: boolean
+  /** 목도리 색 */
+  scarf?: string
+  /** 가방 종류와 색 */
+  bag?: BagKind
+  bagColor?: string
+  /** 몸 크기 배율(1이 보통, 아이 손님은 0.75쯤) */
+  scale?: number
 }
 
 export interface EmployeeDef {

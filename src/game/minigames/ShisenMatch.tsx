@@ -6,11 +6,13 @@ import { anyMove, COLS, findPath, ITEMS, makeBoard, reshuffle, ROWS, type Board,
 import { sfx } from '../sfx'
 import type { GameProps } from './util'
 
-const TIME = 90
-/** 남은 시간이 이만큼(25%, 22초) 아래면 시계가 빨개지고 1초마다 똑 소리가 나요. */
+const TIME = 120
+/** 남은 시간이 이만큼(25%, 30초) 아래면 시계가 빨개지고 1초마다 똑 소리가 나요. */
 const LOW_SEC = Math.floor(TIME * 0.25)
 /** 힌트 한 번에 줄어드는 시간(초) */
-const HINT_COST = 5
+const HINT_COST = 10
+/** 이을 수 없는 짝을 고르면 줄어드는 시간(초) */
+const MISS_COST = 2
 
 export function ShisenMatch({ onDone }: GameProps) {
   const [board, setBoard] = useState<Board>(makeBoard)
@@ -27,9 +29,9 @@ export function ShisenMatch({ onDone }: GameProps) {
   const finish = (pairs: number) => {
     if (done.current) return
     done.current = true
-    // 다 치우면 최고, 75% 이상 좋아요, 그 아래 아쉬워요
+    // 다 치우면 최고, 70% 이상 좋아요, 그 아래 아쉬워요
     const ratio = pairs / total
-    const grade = ratio >= 1 ? 'great' : ratio >= 0.75 ? 'good' : 'poor'
+    const grade = ratio >= 1 ? 'great' : ratio >= 0.7 ? 'good' : 'poor'
     window.setTimeout(() => onDone(pairs, total, { unit: '치운 짝', grade }), 450)
   }
 
@@ -68,6 +70,8 @@ export function ShisenMatch({ onDone }: GameProps) {
     const path = board[sel] === board[i] ? findPath(board, pt(sel), pt(i)) : null
     if (!path) {
       sfx('miss')
+      // 같은 재료인데 길이 막힌 경우만 시간을 깎아요(다른 재료를 누른 건 고르기를 바꾼 걸로 봐요).
+      if (board[sel] === board[i]) setLeft((n) => Math.max(1, n - MISS_COST))
       setMiss(i)
       window.setTimeout(() => setMiss(null), 300)
       setSel(board[sel] === board[i] ? sel : i)
@@ -107,7 +111,7 @@ export function ShisenMatch({ onDone }: GameProps) {
         <Chip tone="leaf">
           치운 짝 {cleared}/{total}
         </Chip>
-        <Chip tone={left <= LOW_SEC ? 'rose' : left <= 40 ? 'accent' : 'cream'}>⏱ {left}초</Chip>
+        <Chip tone={left <= LOW_SEC ? 'rose' : left <= 50 ? 'accent' : 'cream'}>⏱ {left}초</Chip>
         <Btn size="sm" onClick={showHint}>
           💡 힌트 (-{HINT_COST}초)
         </Btn>
@@ -117,7 +121,7 @@ export function ShisenMatch({ onDone }: GameProps) {
         <div className="h-full bg-leaf transition-[width] duration-300" style={{ width: `${pct * 100}%` }} />
       </div>
 
-      <div className="relative mx-auto w-full max-w-[560px]" style={{ aspectRatio: `${COLS + 1} / ${ROWS + 1}` }}>
+      <div className="relative mx-auto w-full max-w-[620px]" style={{ aspectRatio: `${COLS + 1} / ${ROWS + 1}` }}>
         <div
           className="absolute grid gap-1"
           style={{
@@ -139,7 +143,7 @@ export function ShisenMatch({ onDone }: GameProps) {
                 disabled={v < 0}
                 onClick={() => tap(i)}
                 className={cx(
-                  'flex items-center justify-center rounded-xl border-2 text-2xl transition-[transform,opacity] duration-200 sm:text-3xl',
+                  'flex items-center justify-center rounded-lg border-2 text-lg transition-[transform,opacity] duration-200 sm:text-2xl',
                   v < 0
                     ? 'pointer-events-none scale-75 border-transparent opacity-0'
                     : 'cursor-pointer bg-paper shadow-[0_3px_0_0_var(--color-line)] active:translate-y-[2px]',

@@ -130,7 +130,7 @@ export function TownWorld({ palette }: { palette: Palette }) {
         shadow-camera-far={110}
         shadow-bias={-0.0006}
       />
-      <Town season={season} palette={palette} shopName={g.companyName} founder={null}>
+      <Town season={season} palette={palette} shopName={g.companyName} founder={null} avoid={g.founder}>
         <Walker look={g.founder} pose={player.town} canStand={canStand} onStep={onStep} canRun />
         <TapToWalk map="town" spots={spots} plan={planTown} />
         <WalkMark y={0.09} />

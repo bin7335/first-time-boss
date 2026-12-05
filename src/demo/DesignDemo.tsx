@@ -6,6 +6,7 @@ import type { Group, OrthographicCamera } from 'three'
 import { Btn, Chip, DockBtn, EnergyBar, Panel, Stat } from '../components/kit'
 import { EMPLOYEES, furnitureById, industryById } from '../data'
 import { FOUNDER_LOOKS, type Mood } from '../engine/art/animals'
+import { customerLooks } from '../engine/art/customers'
 import { PALETTES, SEASON_LOOK, type Palette } from '../engine/art/palette'
 import { Bubble, Character, Marker, type Doing } from '../engine/scene/Character'
 import { cellToWorld, placedCenter } from '../engine/scene/coords'
@@ -267,10 +268,10 @@ function Repeating({ entry }: { entry: Entry }) {
   return <Character look={entry.look} doing={on ? entry.doing : "carry"} />;
 }
 
-/** cast: 캐릭터 모음 · moves: 동작 모음 */
-type LineupKind = "cast" | "moves";
+/** cast: 캐릭터 모음 · moves: 동작 모음 · crowd: 손님 모음(무작위로 뽑은 손님 24명) */
+type LineupKind = "cast" | "moves" | "crowd";
 
-function LineupScene({ kind }: { kind: LineupKind }) {
+function LineupScene({ kind, seed = 1 }: { kind: LineupKind; seed?: number }) {
   const fox = EMPLOYEES.find((e) => e.id === "fox-latte")!;
   const owl: AvatarLook = {
     animal: "owl",
@@ -304,7 +305,14 @@ function LineupScene({ kind }: { kind: LineupKind }) {
       { name: "걸으며 통화", look: FOUNDER_LOOKS[3].look, walking: true, doing: "phone" },
     ],
   ];
-  const rows = kind === "cast" ? all.slice(0, 2) : all.slice(2);
+  // 손님 모음: 한 줄에 여섯 명씩 네 줄. 이름표 없이 모습만 보여 줍니다.
+  const crowd: Entry[][] = [];
+  if (kind === "crowd") {
+    const looks = customerLooks(seed * 7919 + 13, COLS * 4);
+    for (let r = 0; r < 4; r++)
+      crowd.push(looks.slice(r * COLS, (r + 1) * COLS).map((look) => ({ name: "", look })));
+  }
+  const rows = kind === "crowd" ? crowd : kind === "cast" ? all.slice(0, 2) : all.slice(2);
   const mid = (rows.length - 1) / 2;
   return (
     <>
@@ -342,11 +350,13 @@ function LineupScene({ kind }: { kind: LineupKind }) {
                 />
               )}
             </Sway>
-            <Label layer="lineup" position={[0, -0.5, 0]}>
-              <div className="whitespace-nowrap rounded-full bg-cream px-2.5 py-1 font-display text-[13px] text-ink">
-                {c.name}
-              </div>
-            </Label>
+            {c.name && (
+              <Label layer="lineup" position={[0, -0.5, 0]}>
+                <div className="whitespace-nowrap rounded-full bg-cream px-2.5 py-1 font-display text-[13px] text-ink">
+                  {c.name}
+                </div>
+              </Label>
+            )}
           </group>
         )),
       )}
@@ -355,6 +365,7 @@ function LineupScene({ kind }: { kind: LineupKind }) {
 }
 
 function Lineup({ kind, onClose }: { kind: LineupKind; onClose: () => void }) {
+  const [seed, setSeed] = useState(1);
   return (
     <div
       className="absolute inset-0 z-50 flex items-center justify-center bg-ink/30 p-4"
@@ -363,15 +374,26 @@ function Lineup({ kind, onClose }: { kind: LineupKind; onClose: () => void }) {
       <div className="w-full max-w-4xl" onClick={(e) => e.stopPropagation()}>
         <Panel className="pop-in p-5">
           <div className="mb-1 flex items-center justify-between">
-            <h2 className="font-display text-2xl">{kind === "cast" ? "캐릭터 모음" : "동작 모음"}</h2>
-            <Btn size="sm" onClick={onClose}>
-              닫기
-            </Btn>
+            <h2 className="font-display text-2xl">
+              {kind === "crowd" ? "손님 모음" : kind === "cast" ? "캐릭터 모음" : "동작 모음"}
+            </h2>
+            <div className="flex gap-2">
+              {kind === "crowd" && (
+                <Btn size="sm" tone="leaf" onClick={() => setSeed((v) => v + 1)}>
+                  다시 뽑기
+                </Btn>
+              )}
+              <Btn size="sm" onClick={onClose}>
+                닫기
+              </Btn>
+            </div>
           </div>
-          <p className="text-xs text-ink-soft">
-            전부 3D 모델이에요. 그림 파일 없이 도형으로만 만들었고, 색과 옷은
-            자유롭게 바꿀 수 있어요.
-          </p>
+          {kind !== "crowd" && (
+            <p className="text-xs text-ink-soft">
+              전부 3D 모델이에요. 그림 파일 없이 도형으로만 만들었고, 색과 옷은
+              자유롭게 바꿀 수 있어요.
+            </p>
+          )}
           <div className="relative mt-2 h-[min(600px,70vh)]">
             <Canvas
               orthographic
@@ -379,7 +401,7 @@ function Lineup({ kind, onClose }: { kind: LineupKind; onClose: () => void }) {
               dpr={[1, 1.75]}
               camera={{ near: 0.1, far: 50 }}
             >
-              <LineupScene kind={kind} />
+              <LineupScene kind={kind} seed={seed} />
             </Canvas>
             <LabelLayer layer="lineup" />
           </div>
@@ -402,8 +424,10 @@ export default function DesignDemo() {
   const [dest, setDest] = useState<MapId>('town')
   const [level, setLevel] = useState(0)
   const [spotIdx, setSpotIdx] = useState(TOWN_SPOTS.findIndex((s) => s.id === 'shop'))
-  // 주소 끝이 #moves면 동작 모음부터 엽니다.
-  const [lineup, setLineup] = useState<LineupKind | null>(() => (window.location.hash === '#moves' ? 'moves' : null))
+  // 주소 끝이 #moves면 동작 모음, #crowd면 손님 모음부터 엽니다.
+  const [lineup, setLineup] = useState<LineupKind | null>(() =>
+    window.location.hash === '#moves' ? 'moves' : window.location.hash === '#crowd' ? 'crowd' : null,
+  )
   // 화면이 작으면(미리보기 창 등) 장면을 가리지 않도록 패널을 접어 둡니다.
   const [roomy] = useState(() => window.innerHeight >= 700)
   const [card, setCard] = useState(roomy)

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Group } from 'three'
 import { employeeById, furnitureById } from '../data'
 import type { Mood } from '../engine/art/animals'
+import { customerLook } from '../engine/art/customers'
 import { Bubble, Character, Marker, type Doing } from '../engine/scene/Character'
 import { placedCenter } from '../engine/scene/coords'
 import { crowd, NPC_R, useBody, type Body } from '../engine/scene/crowd'
@@ -269,14 +270,15 @@ function Customer({
   nav,
   look: firstLook,
   mood,
-  looks,
+  founder,
   cap,
 }: {
   seat: Stand
   nav: Nav
   look: AvatarLook
   mood: Mood
-  looks: AvatarLook[]
+  /** 대표 모습(새 손님이 대표와 헷갈리지 않게) */
+  founder: AvatarLook
   /** 한꺼번에 걸어 다닐 수 있는 손님 수 */
   cap: number
 }) {
@@ -286,9 +288,9 @@ function Customer({
   const paused = usePaused()
   const [look, setLook] = useState(firstLook)
   const state = useRef<CustomerState | null>(null)
-  const live = useRef({ nav, seat, cap })
+  const live = useRef({ nav, seat, cap, founder })
   useEffect(() => {
-    live.current = { nav, seat, cap }
+    live.current = { nav, seat, cap, founder }
   })
   // 걷던 중에 화면에서 빠지면(달이 바뀌는 등) 문지기 수를 돌려놓습니다.
   useEffect(
@@ -362,7 +364,8 @@ function Customer({
             // 새 손님이 보도 끝에서 걸어 들어옵니다.
             gate.walking++
             s.counted = true
-            setLook(looks[Math.floor(Math.random() * looks.length)])
+            // 새로 들어오는 손님은 매번 새로 뽑은 모습이에요.
+            setLook(customerLook(Math.random, live.current.founder))
             const side = Math.random() < 0.5 ? -1 : 1
             b.x = side * (nav.w / 2 + 1.7)
             b.z = nav.h / 2 + 1.4
@@ -470,7 +473,6 @@ export function ShopCrowd({ g, cast, nav }: { g: GameState; cast: Cast; nav: Nav
     }
   }, [g.furniture, nav])
   const cap = Math.max(1, Math.ceil(cast.customers.length / 4))
-  const looks = useMemo(() => cast.customers.map((c) => c.look), [cast.customers])
 
   return (
     <>
@@ -522,7 +524,7 @@ export function ShopCrowd({ g, cast, nav }: { g: GameState; cast: Cast; nav: Nav
           nav={nav}
           look={c.look}
           mood={c.mood}
-          looks={looks}
+          founder={g.founder}
           cap={cap}
         />
       ))}

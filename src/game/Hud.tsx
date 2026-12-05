@@ -147,6 +147,7 @@ export function Hud() {
   const dockRest = (
     <>
       {map === 'shop' && <DockBtn icon="🪑" label="배치" onClick={enterEdit} />}
+      <DockBtn icon="👥" label="직원" onClick={() => open({ id: 'team' })} badge={g.staff.length || undefined} />
       <DockBtn icon="📦" label="발주" onClick={() => open({ id: 'order' })} />
       <DockBtn icon="📋" label="메뉴" onClick={() => open({ id: 'menu' })} />
       <DockBtn icon="🤖" label="AI 도구" onClick={() => open({ id: 'ai' })} badge={g.aiTools.length || undefined} />

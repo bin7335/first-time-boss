@@ -3,7 +3,7 @@ import { PlayModal } from '../minigames/PlayModal'
 import { useGame } from '../store'
 import { AiModal, BadgesModal, BankModal, BoardModal, FinanceModal, MenuModal, OrderModal, SystemModal } from './manage'
 import { DeskModal, EndModal, EventModal, ReportModal, RescueModal } from './month'
-import { StaffModal, VisitorModal } from './people'
+import { StaffModal, TeamModal, VisitorModal } from './people'
 
 export function Overlays() {
   const g = useGame((s) => s.g)
@@ -35,6 +35,8 @@ export function Overlays() {
       return <DeskModal />
     case 'staff':
       return <StaffModal uid={modal.uid} />
+    case 'team':
+      return <TeamModal />
     case 'visitor':
       return <VisitorModal vid={modal.vid} />
     case 'play':

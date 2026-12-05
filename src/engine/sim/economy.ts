@@ -28,9 +28,9 @@ export { TAKEOUT }
 import { rand } from './rng'
 
 /** 손님 1명이 평균적으로 사는 메뉴 개수 */
-export const ITEMS_PER_CUSTOMER = 1.4
+export const ITEMS_PER_CUSTOMER = 1.5
 /** 대표가 직접 뛰는 기본 처리량 */
-export const FOUNDER = { make: 300, serve: 300, warmth: 6 }
+export const FOUNDER = { make: 320, serve: 320, warmth: 6 }
 /** 좌석 1개가 한 달에 받는 손님 수 */
 export const SEAT_TURNS = 60
 /** 대표가 직접 서빙을 도울 때 늘어나는 처리량 */

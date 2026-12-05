@@ -5,6 +5,7 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { FOUNDER_LOOKS } from '../art/animals'
+import { customerLooks } from '../art/customers'
 import type { Palette } from '../art/palette'
 import { SEASON_LOOK } from '../art/palette'
 import type { AvatarLook, Season } from '../types'
@@ -861,7 +862,9 @@ function Standing({ position, ...rest }: Omit<Parameters<typeof Character>[0], '
   return <Character position={position} {...rest} />
 }
 
-function Townsfolk({ founder }: { founder: AvatarLook | null }) {
+function Townsfolk({ founder, avoid }: { founder: AvatarLook | null; avoid?: AvatarLook }) {
+  // 산책하는 주민은 손님처럼 그때그때 뽑은 모습이에요(대표와 헷갈리는 모습은 빼요).
+  const walkers = useMemo(() => customerLooks(4721, 5, avoid ?? founder ?? undefined), [avoid, founder])
   return (
     <group>
       {/* 가게 앞에 선 대표(데모용). 실제 게임에서는 플레이어가 직접 걸어 다니므로 null을 넘깁니다. */}
@@ -884,11 +887,11 @@ function Townsfolk({ founder }: { founder: AvatarLook | null }) {
       {/* 정류장에서 기다리는 주민 */}
       <Standing look={FOLK[1]} position={[35.4, 0, FRONT + 1.75]} facing={0.4} />
       {/* 산책하는 주민들 */}
-      <Stroller look={FOLK[2]} x0={-26} x1={-11} z={FRONT + 1.3} speed={1.1} />
-      <Stroller look={FOLK[4]} x0={11.5} x1={30} z={FRONT + 1.55} speed={0.9} phase={7} />
-      <Stroller look={FOLK[6]} x0={-18} x1={20} z={5.0} speed={1.0} phase={21} />
-      <Stroller look={FOLK[5]} x0={-30} x1={8} z={5.55} speed={0.8} phase={44} />
-      <Stroller look={FOLK[3]} x0={2} x1={34} z={5.25} speed={1.2} phase={3} />
+      <Stroller look={walkers[0]} x0={-26} x1={-11} z={FRONT + 1.3} speed={1.1} />
+      <Stroller look={walkers[1]} x0={11.5} x1={30} z={FRONT + 1.55} speed={0.9} phase={7} />
+      <Stroller look={walkers[2]} x0={-18} x1={20} z={5.0} speed={1.0} phase={21} />
+      <Stroller look={walkers[3]} x0={-30} x1={8} z={5.55} speed={0.8} phase={44} />
+      <Stroller look={walkers[4]} x0={2} x1={34} z={5.25} speed={1.2} phase={3} />
     </group>
   )
 }
@@ -929,10 +932,12 @@ export interface TownProps {
   shopName?: string
   /** null이면 가게 앞에 서 있는 대표를 그리지 않습니다(플레이어가 따로 있을 때). */
   founder?: AvatarLook | null
+  /** 산책하는 주민이 이 모습(플레이어)과 헷갈리지 않게 합니다. */
+  avoid?: AvatarLook
   children?: ReactNode
 }
 
-export function Town({ season, palette, shopName, founder = FOUNDER_LOOKS[0].look, children }: TownProps) {
+export function Town({ season, palette, shopName, founder = FOUNDER_LOOKS[0].look, avoid, children }: TownProps) {
   const look = SEASON_LOOK[season]
   const c: Ctx = {
     palette,
@@ -967,7 +972,7 @@ export function Town({ season, palette, shopName, founder = FOUNDER_LOOKS[0].loo
         }
       })}
       </StaticBatch>
-      <Townsfolk founder={founder} />
+      <Townsfolk founder={founder} avoid={avoid} />
       {look.particle && <Falling color={look.particle} snow={season === 'winter'} />}
       {children}
     </group>

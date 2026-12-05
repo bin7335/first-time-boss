@@ -109,20 +109,75 @@ export function StaffModal({ uid }: { uid: string }) {
                 if (act((s) => fireStaff(s, uid)).ok) close()
               }}
             >
-              네, 작별할게요
+              네, 해고할게요
             </Btn>
             <Btn size="sm" tone="ghost" onClick={() => setSure(false)}>
               아니요
             </Btn>
           </>
         ) : (
-          <Btn size="sm" tone="ghost" onClick={() => setSure(true)}>
-            작별하기
+          <Btn size="sm" onClick={() => setSure(true)}>
+            해고하기
           </Btn>
         )}
       </div>
+      {sure && pay === 0 && (
+        <div className="mt-1.5 text-right text-xs text-ink-soft">
+          {member.temp ? '파견 계약을 끝내요. 따로 드는 돈은 없어요.' : '함께한 지 석 달이 안 돼서 해고 수당은 없어요. 다음 달부터 월급이 나가지 않아요.'}
+        </div>
+      )}
       {sure && pay > 0 && (
-        <div className="mt-1.5 text-right text-xs text-rose">갑자기 헤어지면 한 달 치 월급 {won(pay)}을 챙겨 줘야 하고, 신뢰도가 조금 내려가요.</div>
+        <div className="mt-1.5 text-right text-xs text-rose">석 달 넘게 일한 직원이라 한 달 치 월급 {won(pay)}을 해고 수당으로 줘야 하고, 신뢰도가 조금 내려가요.</div>
+      )}
+    </Sheet>
+  )
+}
+
+// ───────── 직원 목록 ─────────
+
+export function TeamModal() {
+  const g = useGame((s) => s.g)!
+  const open = useGame((s) => s.open)
+  const total = g.staff.reduce(
+    (sum, m) => sum + (m.temp ? m.temp.monthlyFee : employeeById[m.defId].salary * (m.salaryMult ?? 1)),
+    0,
+  )
+  return (
+    <Sheet icon="👥" title="직원" sub={g.staff.length ? `${g.staff.length}명 · 한 달 인건비 ${won(total)}` : undefined} onClose={close}>
+      {g.staff.length === 0 ? (
+        <Box>아직 직원이 없어요. 일할 사람이 면접을 보러 가게로 찾아오면 만나 볼 수 있어요.</Box>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {g.staff.map((m) => {
+            const def = employeeById[m.defId]
+            const c = m.condition
+            const tone = c < 40 ? 'rose' : c < 70 ? 'sun' : 'leaf'
+            return (
+              <button
+                key={m.uid}
+                type="button"
+                onClick={() => open({ id: 'staff', uid: m.uid })}
+                className="flex items-center gap-3 rounded-2xl border-2 border-line bg-paper px-3 py-2 text-left hover:border-accent"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="font-display">
+                    {def.name} <span className="text-xs text-ink-soft">{def.role}{m.temp ? ' · 파견' : ` · ${m.monthsWorked}개월`}</span>
+                  </div>
+                  <div className="mt-1 flex items-center gap-2">
+                    <div className="flex-1">
+                      <Meter value={c} max={100} tone={tone} />
+                    </div>
+                    <span className="w-8 text-right text-xs font-bold">{Math.round(c)}</span>
+                  </div>
+                </div>
+                <div className="text-right text-xs text-ink-soft">
+                  월 {won(m.temp ? m.temp.monthlyFee : def.salary * (m.salaryMult ?? 1))}
+                  <div className="font-bold text-accent-deep">자세히 ›</div>
+                </div>
+              </button>
+            )
+          })}
+        </div>
       )}
     </Sheet>
   )
