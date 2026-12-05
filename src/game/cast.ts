@@ -44,6 +44,14 @@ const SEATS: Partial<Record<FurnitureKind, { ox: number; oz: number; facing: num
     { ox: -0.32, oz: 0.36, facing: Math.PI - 0.4, seatY: 0.47 },
     { ox: 0.32, oz: 0.36, facing: Math.PI + 0.4, seatY: 0.47 },
   ],
+  table6: [
+    { ox: -0.8, oz: -0.66, facing: 0.2, seatY: 0.47 },
+    { ox: 0, oz: -0.66, facing: 0, seatY: 0.47 },
+    { ox: 0.8, oz: -0.66, facing: -0.2, seatY: 0.47 },
+    { ox: -0.8, oz: 0.66, facing: Math.PI - 0.2, seatY: 0.47 },
+    { ox: 0, oz: 0.66, facing: Math.PI, seatY: 0.47 },
+    { ox: 0.8, oz: 0.66, facing: Math.PI + 0.2, seatY: 0.47 },
+  ],
   sofa: [
     { ox: -0.42, oz: 0.08, facing: 0.15, seatY: 0.42 },
     { ox: 0.42, oz: 0.08, facing: -0.15, seatY: 0.42 },

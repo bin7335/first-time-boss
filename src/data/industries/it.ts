@@ -6,7 +6,7 @@ const item: IndustryDef = {
   emoji: '💻',
   concept: '작은 앱·게임 스튜디오',
   locked: true,
-  desc: '개발 → 출시 → 구독 매출. 준비 중이에요.'
+  desc: '개발 → 출시 → 구독 매출.'
 }
 
 export default item

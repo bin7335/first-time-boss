@@ -6,7 +6,7 @@ const item: IndustryDef = {
   emoji: '📦',
   concept: '감성 굿즈·소품 브랜드',
   locked: true,
-  desc: '기획 → 재고 → 판매. 준비 중이에요.'
+  desc: '기획 → 재고 → 판매.'
 }
 
 export default item

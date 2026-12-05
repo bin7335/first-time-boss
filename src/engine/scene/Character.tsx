@@ -1,7 +1,7 @@
 // 3D 로우폴리 캐릭터. 큰 머리·짧은 팔다리의 2.5등신이고, 도형만으로 만듭니다(외부 모델 파일 0개).
 // 종류별 차이(귀·얼굴·꼬리)는 아래 Ears / Face / Tail에 모여 있어요. 새 동물을 추가하려면 거기에 case를 더하면 됩니다.
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef, type ReactNode } from 'react'
+import { useMemo, useRef, type ReactNode, type Ref } from 'react'
 import * as THREE from 'three'
 import type { Mood } from '../art/animals'
 import type { AnimalKind, AvatarLook } from '../types'
@@ -181,7 +181,20 @@ function Ears({ kind, fur, accent }: { kind: AnimalKind; fur: string; accent: st
   }
 }
 
-function Face({ kind, accent, ink, mood }: { kind: AnimalKind; accent: string; ink: string; mood: Mood }) {
+function Face({
+  kind,
+  accent,
+  ink,
+  mood,
+  eyes,
+}: {
+  kind: AnimalKind
+  accent: string
+  ink: string
+  mood: Mood
+  /** 눈 묶음(깜빡임용) */
+  eyes?: Ref<THREE.Group>
+}) {
   const bird = kind === 'penguin' || kind === 'owl'
   const eyeX = kind === 'owl' ? 0.125 : 0.118
   const eyeY = bird ? 0.035 : 0.025
@@ -200,20 +213,24 @@ function Face({ kind, accent, ink, mood }: { kind: AnimalKind; accent: string; i
         </>
       )}
 
-      {/* 눈 */}
-      <Pair>
-        {(d) => {
-          const at = onHead(d * eyeX, eyeY, lift)
-          if (mood === 'happy') return <Arc p={at} s={0.042} c={ink} />
-          if (mood === 'tired') return <Box p={at} s={[0.075, 0.016, 0.012]} c={ink} plain />
-          return (
-            <>
-              <S p={at} s={[0.043, 0.055, 0.016]} c={ink} plain shadow={false} />
-              <S p={[at[0] + 0.012, at[1] + 0.018, at[2] + 0.014]} s={0.013} c="#ffffff" plain shadow={false} low />
-            </>
-          )
-        }}
-      </Pair>
+      {/* 눈: 눈높이를 중심으로 납작해졌다 돌아오며 깜빡입니다. */}
+      <group ref={eyes} position={[0, HEAD_Y + eyeY, 0]}>
+        <group position={[0, -(HEAD_Y + eyeY), 0]}>
+          <Pair>
+            {(d) => {
+              const at = onHead(d * eyeX, eyeY, lift)
+              if (mood === 'happy') return <Arc p={at} s={0.042} c={ink} />
+              if (mood === 'tired') return <Box p={at} s={[0.075, 0.016, 0.012]} c={ink} plain />
+              return (
+                <>
+                  <S p={at} s={[0.043, 0.055, 0.016]} c={ink} plain shadow={false} />
+                  <S p={[at[0] + 0.012, at[1] + 0.018, at[2] + 0.014]} s={0.013} c="#ffffff" plain shadow={false} low />
+                </>
+              )
+            }}
+          </Pair>
+        </group>
+      </group>
 
       {/* 볼터치 */}
       {!bird && (
@@ -282,19 +299,33 @@ function Robot() {
   )
 }
 
-/** 손에 든 것과 하는 일: 쟁반 나르기 · 손으로 만들기 · 대걸레질 */
-export type Doing = 'carry' | 'work' | 'mop'
+/**
+ * 손에 든 것과 하는 일.
+ * carry 쟁반 나르기 · serve 테이블에 내려놓기 · work 머신·오븐 앞에서 만들기 · reach 선반에서 꺼내기
+ * wipe 테이블 닦기 · mop 대걸레질 · wave 손 흔들어 인사
+ */
+export type Doing = 'carry' | 'serve' | 'work' | 'reach' | 'wipe' | 'mop' | 'wave'
 
 /** 쟁반과 그 위의 컵·쿠키 */
-function Tray({ y }: { y: number }) {
+function Tray() {
   return (
-    <group position={[0, y, 0.3]}>
+    <>
       <Tube p={[0, 0, 0]} s={[0.2, 0.016, 0.2]} c="#c79a6b" />
       <Tube p={[-0.07, 0.06, 0.02]} s={[0.052, 0.1, 0.052]} c="#fffaf0" />
       <Tube p={[-0.07, 0.112, 0.02]} s={[0.042, 0.004, 0.042]} c="#8a5a3c" />
       <Tube p={[0.08, 0.024, -0.03]} s={[0.062, 0.026, 0.062]} c="#e8b877" />
       <Tube p={[0.05, 0.05, 0.09]} s={[0.04, 0.075, 0.04]} c="#ffd9e0" />
-    </group>
+    </>
+  )
+}
+
+/** 손에 든 컵 */
+function Cup() {
+  return (
+    <>
+      <Tube p={[0, 0, 0]} s={[0.04, 0.075, 0.04]} c="#fffaf0" />
+      <Tube p={[0, 0.039, 0]} s={[0.031, 0.004, 0.031]} c="#8a5a3c" />
+    </>
   )
 }
 
@@ -309,6 +340,54 @@ function Mop() {
   )
 }
 
+/** 허리 높이. 윗몸은 여기를 축으로 숙이고 돌립니다. */
+const HIP = 0.18
+const ARM_OUT = 0.38
+
+/** 한 프레임의 자세(관절 각도). 목표 자세를 정한 뒤 부드럽게 따라가게 합니다. */
+interface Pose {
+  armLx: number
+  armRx: number
+  armLz: number
+  armRz: number
+  legL: number
+  legR: number
+  /** 윗몸 숙이기(+ 앞으로) · 돌리기 · 온몸 좌우 기울기 */
+  lean: number
+  twist: number
+  sway: number
+  headX: number
+  headY: number
+  headZ: number
+  /** 몸 높이(통통 튀기 · 앉기) */
+  y: number
+  /** 쟁반 들어 올리기(0 → 1) */
+  lift: number
+  toolZ: number
+  toolY: number
+  tail: number
+}
+
+const restPose = (): Pose => ({
+  armLx: 0,
+  armRx: 0,
+  armLz: -ARM_OUT,
+  armRz: ARM_OUT,
+  legL: 0,
+  legR: 0,
+  lean: 0,
+  twist: 0,
+  sway: 0,
+  headX: -0.2,
+  headY: 0,
+  headZ: 0,
+  y: 0,
+  lift: 0,
+  toolZ: 0,
+  toolY: 0,
+  tail: 0,
+})
+
 interface Props {
   look?: AvatarLook
   mood?: Mood
@@ -321,7 +400,7 @@ interface Props {
   walking?: boolean
   /** 앉은 자세. 값은 엉덩이가 닿는 높이(스툴 0.47, 소파 0.42) */
   seatY?: number
-  /** 하고 있는 일(손에 든 것과 팔 동작이 달라집니다) */
+  /** 하고 있는 일(손에 든 것과 몸동작이 달라집니다) */
   doing?: Doing
   /** 말풍선·표식 */
   children?: ReactNode
@@ -340,45 +419,202 @@ export function Character({
   children,
 }: Props) {
   const root = useRef<THREE.Group>(null)
+  const upper = useRef<THREE.Group>(null)
   const head = useRef<THREE.Group>(null)
+  const eyes = useRef<THREE.Group>(null)
   const armL = useRef<THREE.Group>(null)
   const armR = useRef<THREE.Group>(null)
   const legL = useRef<THREE.Group>(null)
   const legR = useRef<THREE.Group>(null)
+  const tail = useRef<THREE.Group>(null)
   const tool = useRef<THREE.Group>(null)
+  const tray = useRef<THREE.Group>(null)
+  const propL = useRef<THREE.Group>(null)
+  const propR = useRef<THREE.Group>(null)
   const phase = useMemo(() => Math.random() * 10, [])
   const seated = seatY !== undefined
-
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime + phase
-    const step = walking ? Math.sin(t * 10) : 0
-    if (root.current) {
-      const bob = walking ? Math.abs(Math.cos(t * 10)) * 0.035 : Math.sin(t * 2.2) * 0.008
-      root.current.position.y = bob + (seated ? seatY / scale - 0.15 : 0)
-    }
-    if (head.current) {
-      head.current.rotation.z = walking ? step * 0.04 : Math.sin(t * 1.3) * 0.035
-      // 카메라가 위에서 내려다보므로 고개를 살짝 들어 얼굴이 보이게 합니다.
-      head.current.rotation.x = mood === 'tired' ? -0.06 : -0.2
-    }
-    // 팔: 앉으면 탁자 위로, 쟁반·대걸레를 들면 앞으로, 만들 때는 번갈아 바쁘게 움직입니다.
-    const busy = doing === 'work' ? Math.sin(t * 9) * 0.28 : 0
-    const hold = seated ? -0.9 : doing === 'carry' ? -1.15 : doing === 'mop' ? -0.85 : doing === 'work' ? -0.95 : null
-    if (armL.current) armL.current.rotation.x = hold === null ? step * 0.7 : hold + busy
-    if (armR.current) armR.current.rotation.x = hold === null ? -step * 0.7 : hold - busy
-    if (tool.current) {
-      // 대걸레는 앞뒤로 밀고 당깁니다.
-      tool.current.position.z = doing === 'mop' && !walking ? Math.sin(t * 5) * 0.07 : 0
-      tool.current.rotation.y = doing === 'mop' && !walking ? Math.sin(t * 2.5) * 0.3 : 0
-    }
-    if (legL.current) legL.current.rotation.x = seated ? -1.45 : -step * 0.75
-    if (legR.current) legR.current.rotation.x = seated ? -1.45 : step * 0.75
-  })
+  const act = seated ? undefined : doing
+  /** 지금 자세와 동작 진행 상태(프레임마다 고쳐 씁니다) */
+  const anim = useRef({ pose: restPose(), walk: 0, act: undefined as Doing | undefined, since: 0, blink: 1.5, shut: 0, sipIn: 3, sip: 0 })
 
   const body = useMemo(() => {
     if (robot || !look) return null
     return { ...look, ink: mix(look.fur, '#3d2b24', 0.86) }
   }, [robot, look])
+
+  useFrame(({ clock }, delta) => {
+    const dt = Math.min(delta, 0.05)
+    const t = clock.elapsedTime + phase
+    const a = anim.current
+    const ease = (rate: number) => 1 - Math.exp(-rate * dt)
+    const tired = mood === 'tired'
+
+    // 걷기 세기(0 ↔ 1)를 부드럽게 바꿔, 멈출 때 팔다리가 뚝 끊기지 않게 합니다.
+    a.walk += ((walking ? 1 : 0) - a.walk) * ease(9)
+    const w = a.walk
+    const still = 1 - w
+    if (a.act !== act) {
+      a.act = act
+      a.since = 0
+    }
+    a.since += dt
+
+    const freq = tired ? 7.5 : 10
+    const step = Math.sin(t * freq)
+    const want = restPose()
+
+    // ── 기본: 걷기 + 숨쉬기
+    want.armLx = step * 0.62 * w
+    want.armRx = -step * 0.62 * w
+    want.legL = -step * 0.8 * w
+    want.legR = step * 0.8 * w
+    want.lean = 0.07 * w + (tired ? 0.12 : 0)
+    want.twist = step * 0.11 * w
+    want.sway = step * 0.03 * w + Math.sin(t * 0.9) * 0.012 * still
+    want.headX = tired ? -0.04 : -0.2
+    want.headZ = step * 0.035 * w + Math.sin(t * 1.3) * 0.03 * still
+    // 가만히 있을 때는 천천히 주위를 둘러봅니다.
+    want.headY = Math.sin(t * 0.47) * Math.sin(t * 0.19 + phase) * 0.26 * still
+    want.y = Math.abs(Math.cos(t * freq)) * (mood === 'happy' ? 0.05 : 0.038) * w + Math.sin(t * 2.2) * 0.006 * still
+    want.tail = Math.sin(t * (mood === 'happy' ? 9 : 2.4)) * (mood === 'happy' ? 0.3 : 0.1)
+
+    if (seated) {
+      // 앉아서: 다리를 까딱이고, 가끔 컵을 들어 한 모금 마십니다.
+      a.sipIn -= dt
+      if (a.sipIn <= 0) {
+        a.sip = 1.5
+        a.sipIn = 5 + ((t * 7.3) % 7)
+      }
+      a.sip = Math.max(0, a.sip - dt)
+      const sip = a.sip > 0 ? Math.sin((1 - a.sip / 1.5) * Math.PI) : 0
+      want.legL = -1.45 + Math.sin(t * 1.7) * 0.07
+      want.legR = -1.45 + Math.sin(t * 1.7 + 1.4) * 0.07
+      want.armLx = -0.9
+      want.armRx = -0.95 - sip * 1.15
+      want.armRz = ARM_OUT - sip * 0.34
+      want.headX += -sip * 0.12
+      want.headY *= 1 - sip
+      want.lean = tired ? 0.14 : 0.03
+      want.y = seatY / scale - 0.15 + Math.sin(t * 2.2) * 0.004
+    } else if (act === 'carry' || act === 'serve') {
+      // 쟁반: 두 손으로 받쳐 들고, 테이블 앞에서는 높이 들어 올려 내려놓습니다.
+      const lift = act === 'serve' ? Math.sin(Math.min(1, a.since / 1.5) * Math.PI) : 0
+      want.armLx = want.armRx = -1.15 - lift * 0.95
+      want.armLz = -0.2
+      want.armRz = 0.2
+      want.twist *= 0.3
+      want.headY = 0
+      want.headX = -0.2 + lift * 0.14
+      want.lean = 0.03 * w + lift * 0.1
+      want.y += lift * 0.03
+      want.lift = lift
+    } else if (act === 'mop') {
+      // 대걸레: 서 있을 때는 몸을 숙여 좌우로 쓸고 밀고 당깁니다. 걸을 때는 앞으로 밀며 갑니다.
+      const stroke = Math.sin(t * 3.4) * still
+      const sweep = Math.sin(t * 1.7) * still
+      want.toolZ = stroke * 0.12
+      want.toolY = sweep * 0.36
+      want.armLx = want.armRx = -0.82 - stroke * 0.26
+      want.armLz = -0.24
+      want.armRz = 0.24
+      want.lean = 0.16 + (0.06 + stroke * 0.07) * still
+      want.twist = sweep * 0.2 + step * 0.04 * w
+      want.sway = sweep * 0.035
+      want.headX = -0.02
+      want.headY = sweep * 0.12
+    } else if (act === 'work') {
+      // 만들기: 왼손에 컵을 들고 오른손으로 젓다가, 한 번씩 꾹꾹 눌러 담습니다.
+      const beat = (t * 0.3) % 1
+      const press = beat > 0.7 ? Math.abs(Math.sin(((beat - 0.7) / 0.3) * Math.PI * 3)) : 0
+      want.armLx = -1.55
+      want.armLz = -0.14
+      want.armRx = -1.7 + Math.sin(t * 7) * 0.09 * (1 - press) + press * 0.3
+      want.armRz = 0.14 + Math.cos(t * 7) * 0.14 * (beat > 0.7 ? 0 : 1)
+      want.lean = 0.08 + press * 0.05
+      want.headX = -0.03
+      want.headY = Math.sin(t * 0.8) * 0.06
+    } else if (act === 'reach') {
+      // 선반에서 꺼내기: 까치발로 서서 두 손을 번갈아 뻗습니다.
+      const r = Math.sin(t * 2.3)
+      want.armRx = -2.15 - r * 0.3
+      want.armLx = -1.45 + r * 0.3
+      want.armLz = -0.2
+      want.armRz = 0.2
+      want.headX = -0.4
+      want.headY = 0
+      want.lean = -0.05
+      want.y += 0.02 + Math.max(0, r) * 0.025
+    } else if (act === 'wipe') {
+      // 닦기: 한 손으로 테이블을 둥글게 문지릅니다.
+      const c = t * 6.5
+      want.armRx = -2.25 + Math.sin(c) * 0.12
+      want.armRz = 0.1 + Math.cos(c) * 0.3
+      want.armLx = -0.35
+      want.lean = 0.12
+      want.twist = Math.cos(c) * 0.06
+      want.headX = -0.05
+      want.headY = Math.cos(c) * 0.05
+    } else if (act === 'wave') {
+      // 인사: 한 손을 번쩍 들어 흔듭니다.
+      const up = Math.min(1, a.since / 0.18)
+      want.armRx = 0
+      want.armRz = ARM_OUT + up * (2.1 + Math.sin(t * 13) * 0.32)
+      want.headZ = -0.1 * up
+      want.headY = 0
+      want.y += Math.abs(Math.sin(t * 6.5)) * 0.018
+      want.tail = Math.sin(t * 10) * 0.3
+    }
+
+    // 목표 자세를 부드럽게 따라갑니다.
+    const p = a.pose
+    const k = ease(16)
+    for (const key of Object.keys(want) as (keyof Pose)[]) p[key] += (want[key] - p[key]) * (key === 'y' && seated ? ease(11) : k)
+
+    if (root.current) {
+      root.current.position.y = p.y
+      root.current.rotation.z = p.sway
+    }
+    if (upper.current) {
+      upper.current.rotation.x = p.lean
+      upper.current.rotation.y = p.twist
+      upper.current.scale.y = 1 + Math.sin(t * 2.2) * 0.012 * still
+    }
+    if (head.current) head.current.rotation.set(p.headX, p.headY, p.headZ)
+    if (armL.current) armL.current.rotation.set(p.armLx, 0, p.armLz)
+    if (armR.current) armR.current.rotation.set(p.armRx, 0, p.armRz)
+    if (legL.current) {
+      legL.current.rotation.x = p.legL
+      // 앞으로 내딛는 발은 살짝 들어 올립니다.
+      legL.current.position.y = 0.16 + Math.max(0, -step) * 0.035 * w
+    }
+    if (legR.current) {
+      legR.current.rotation.x = p.legR
+      legR.current.position.y = 0.16 + Math.max(0, step) * 0.035 * w
+    }
+    if (tail.current) tail.current.rotation.y = p.tail
+    if (tool.current) {
+      tool.current.position.z = p.toolZ
+      tool.current.rotation.y = p.toolY
+    }
+    if (tray.current) {
+      // 몸을 숙여도 쟁반은 기울지 않게 받쳐 듭니다.
+      tray.current.position.y = (body ? 0.33 : 0.56) + p.lift * 0.3
+      tray.current.position.z = 0.3 + p.lift * 0.05
+      tray.current.rotation.x = -p.lean
+    }
+    // 손에 든 물건은 팔이 움직여도 똑바로 서 있게 합니다(마실 때만 살짝 기울여요).
+    if (propL.current) propL.current.rotation.x = -p.armLx - p.lean
+    if (propR.current) propR.current.rotation.x = -p.armRx - p.lean - (seated && a.sip > 0 ? 0.5 * Math.sin((1 - a.sip / 1.5) * Math.PI) : 0)
+
+    // 눈 깜빡임
+    a.blink -= dt
+    if (a.blink <= 0) {
+      a.shut = 0.12
+      a.blink = 2.2 + ((t * 3.7) % 3.4)
+    }
+    a.shut -= dt
+    if (eyes.current) eyes.current.scale.y = a.shut > 0 && mood === 'normal' ? 0.12 : 1
+  })
 
   return (
     <group position={position}>
@@ -388,7 +624,7 @@ export function Character({
       </mesh>
       <group rotation={[0, facing, 0]} scale={scale}>
         <group ref={root}>
-          {body ? (
+          {body && (
             <>
               {/* 다리 */}
               <group ref={legL} position={[-0.09, 0.16, 0]}>
@@ -397,34 +633,64 @@ export function Character({
               <group ref={legR} position={[0.09, 0.16, 0]}>
                 <S p={[0, -0.09, 0.015]} s={[0.075, 0.085, 0.1]} c={body.fur} />
               </group>
-              {/* 몸통(옷) */}
-              <S p={[0, 0.3, 0]} s={[0.2, 0.21, 0.175]} c={body.outfit} />
-              <S p={[0, 0.2, 0]} s={[0.185, 0.1, 0.165]} c={mix(body.outfit, '#3d2b24', 0.18)} />
-              <Box p={[0, 0.29, 0.168]} s={[0.11, 0.08, 0.02]} c={mix(body.outfit, '#ffffff', 0.6)} />
-              {/* 팔 */}
-              <group ref={armL} position={[-0.2, 0.4, 0]} rotation={[0, 0, -0.38]}>
-                <S p={[0, -0.08, 0]} s={[0.055, 0.1, 0.055]} c={body.outfit} />
-                <S p={[0, -0.175, 0]} s={0.055} c={body.fur} />
-              </group>
-              <group ref={armR} position={[0.2, 0.4, 0]} rotation={[0, 0, 0.38]}>
-                <S p={[0, -0.08, 0]} s={[0.055, 0.1, 0.055]} c={body.outfit} />
-                <S p={[0, -0.175, 0]} s={0.055} c={body.fur} />
-              </group>
-              <Tail kind={body.animal} fur={body.fur} accent={body.accent} />
-              {/* 머리 */}
-              <group ref={head} position={[0, 0.5, 0]}>
-                <group position={[0, -0.5, 0]}>
-                  <S p={[0, HEAD_Y, 0]} s={HEAD} c={body.fur} />
-                  <Ears kind={body.animal} fur={body.fur} accent={body.accent} />
-                  <Face kind={body.animal} accent={body.accent} ink={body.ink} mood={mood} />
-                </group>
-              </group>
             </>
-          ) : (
-            <Robot />
           )}
-          {!seated && doing === 'carry' && <Tray y={body ? 0.33 : 0.56} />}
-          {!seated && doing === 'mop' && (
+          {/* 윗몸: 허리를 축으로 숙이고 돌립니다. */}
+          <group ref={upper} position={[0, HIP, 0]}>
+            <group position={[0, -HIP, 0]}>
+              {body ? (
+                <>
+                  {/* 몸통(옷) */}
+                  <S p={[0, 0.3, 0]} s={[0.2, 0.21, 0.175]} c={body.outfit} />
+                  <S p={[0, 0.2, 0]} s={[0.185, 0.1, 0.165]} c={mix(body.outfit, '#3d2b24', 0.18)} />
+                  <Box p={[0, 0.29, 0.168]} s={[0.11, 0.08, 0.02]} c={mix(body.outfit, '#ffffff', 0.6)} />
+                  {/* 팔 */}
+                  <group ref={armL} position={[-0.2, 0.4, 0]} rotation={[0, 0, -ARM_OUT]}>
+                    <S p={[0, -0.08, 0]} s={[0.055, 0.1, 0.055]} c={body.outfit} />
+                    <S p={[0, -0.175, 0]} s={0.055} c={body.fur} />
+                    {act === 'work' && (
+                      <group ref={propL} position={[0, -0.2, 0.05]}>
+                        <Cup />
+                      </group>
+                    )}
+                  </group>
+                  <group ref={armR} position={[0.2, 0.4, 0]} rotation={[0, 0, ARM_OUT]}>
+                    <S p={[0, -0.08, 0]} s={[0.055, 0.1, 0.055]} c={body.outfit} />
+                    <S p={[0, -0.175, 0]} s={0.055} c={body.fur} />
+                    {seated && (
+                      <group ref={propR} position={[0, -0.2, 0.05]}>
+                        <Cup />
+                      </group>
+                    )}
+                    {act === 'wipe' && (
+                      <group ref={propR} position={[0, -0.22, 0.03]}>
+                        <Box p={[0, 0, 0]} s={[0.14, 0.025, 0.11]} c="#9fd3c0" />
+                      </group>
+                    )}
+                  </group>
+                  <group ref={tail}>
+                    <Tail kind={body.animal} fur={body.fur} accent={body.accent} />
+                  </group>
+                  {/* 머리 */}
+                  <group ref={head} position={[0, 0.5, 0]}>
+                    <group position={[0, -0.5, 0]}>
+                      <S p={[0, HEAD_Y, 0]} s={HEAD} c={body.fur} />
+                      <Ears kind={body.animal} fur={body.fur} accent={body.accent} />
+                      <Face kind={body.animal} accent={body.accent} ink={body.ink} mood={mood} eyes={eyes} />
+                    </group>
+                  </group>
+                </>
+              ) : (
+                <Robot />
+              )}
+              {(act === 'carry' || act === 'serve') && (
+                <group ref={tray} position={[0, body ? 0.33 : 0.56, 0.3]}>
+                  <Tray />
+                </group>
+              )}
+            </group>
+          </group>
+          {act === 'mop' && (
             <group ref={tool}>
               <Mop />
             </group>

@@ -8,7 +8,6 @@ import { LabelProjector } from '../engine/scene/labels'
 import { FRONT, spotPoint, Town, TOWN_SPOTS } from '../engine/scene/Town'
 import { seasonOf } from '../engine/sim/economy'
 import { nearestHotspot, type Hotspot } from './cast'
-import { josa } from './fmt'
 import { player, useGame } from './store'
 import { GuideMark } from './Todo'
 import { frozen, TAN, TargetMark, Walker } from './walk'
@@ -51,12 +50,18 @@ function TownCamera() {
   return null
 }
 
+/** 이웃 가게 사장님들의 인사말 */
+const NEIGHBOR_HELLO: Record<string, string> = {
+  it: '요즘 카페 소문이 좋던데요. 저도 한 잔 사러 갈게요!',
+  retail: '손님이 늘면 우리 골목도 북적여요. 같이 힘내요!',
+  service: '바쁠수록 쉬어 가며 해요. 사장님 건강이 먼저예요.',
+}
+
 function townHotspots(): Hotspot[] {
   const api = () => useGame.getState()
   return TOWN_SPOTS.map((spot) => {
     const [x, z] = spotPoint(spot)
     let run: () => void
-    let note: string | undefined
     switch (spot.kind) {
       case 'shop':
         run = () => api().go('shop')
@@ -70,12 +75,14 @@ function townHotspots(): Hotspot[] {
       case 'plaza':
         run = () => api().open({ id: 'board' })
         break
+      case 'station':
+        run = () => api().toast('다음 버스는 한참 뒤에 와요. 오늘은 우리 마을을 둘러봐요.', 'info')
+        break
       default:
-        note = '준비 중'
-        run = () => api().toast(`${josa(spot.name, '은', '는')} 아직 준비 중이에요. 다음 업데이트를 기다려 주세요!`, 'info')
+        run = () => api().toast(`${spot.name} 사장님이 손을 흔들어요. “${NEIGHBOR_HELLO[spot.id] ?? '오늘도 힘내요!'}”`, 'info')
         break
     }
-    return { x, z, reach: 1.7, target: { id: 'town:' + spot.id, label: spot.action, note, pos: [x, 1.9, z], run } }
+    return { x, z, reach: 1.7, target: { id: 'town:' + spot.id, label: spot.action, pos: [x, 1.9, z], run } }
   })
 }
 

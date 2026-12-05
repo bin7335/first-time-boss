@@ -36,7 +36,7 @@ const item: IndustryDef = {
       maxStaff: 6,
       menuSlots: 8,
       expandCost: 4000,
-      energy: 130
+      energy: 150
     }
   ]
 }

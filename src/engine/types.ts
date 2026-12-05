@@ -58,7 +58,24 @@ export interface EmployeeDef {
 }
 
 export type FurnitureKind =
-  'counter' | 'machine' | 'shelf' | 'ceoDesk' | 'sign' | 'table2' | 'table4' | 'sofa' | 'plant' | 'lamp' | 'showcase' | 'restChair'
+  | 'counter'
+  | 'machine'
+  | 'shelf'
+  | 'ceoDesk'
+  | 'sign'
+  | 'table2'
+  | 'table4'
+  | 'table6'
+  | 'sofa'
+  | 'plant'
+  | 'lamp'
+  | 'bookshelf'
+  | 'showcase'
+  | 'restChair'
+  | 'oven'
+  | 'takeout'
+  | 'roaster'
+  | 'photoZone'
 
 export interface FurnitureDef {
   id: string
@@ -77,6 +94,18 @@ export interface FurnitureDef {
   dessertBoost?: number
   /** 필수 시설: 팔 수 없고 1개는 항상 있어야 합니다. */
   required?: boolean
+  /** 사람 손의 제조량 배수 추가분. 필수 시설이면 두 번째 것부터 셉니다. */
+  makeBoost?: number
+  /** 사람 손의 서빙량 배수 추가분. 필수 시설이면 두 번째 것부터 셉니다. */
+  serveBoost?: number
+  /** 포장 손님 비율 추가분(좌석이 덜 필요해져요) */
+  takeout?: number
+  /** 판매가 추가분 */
+  priceBoost?: number
+  /** 매달 저절로 오르는 인지도 */
+  buzz?: number
+  /** 이 단계 매장(0부터)부터 들일 수 있습니다. */
+  minLevel?: number
 }
 
 export interface AiToolDef {
@@ -169,6 +198,10 @@ export interface BadgeDef {
   emoji: string
   group: 'growth' | 'balance' | 'challenge'
   desc: string
+  /** 아직 못 받았을 때 보여 주는 '얻는 방법' */
+  hint: string
+  /** 작은 뱃지: 모으는 재미로만 두고 성적표 점수에는 넣지 않습니다. */
+  small?: boolean
   /** 성적표에 붙는 칭호 */
   title: string
   check: (g: GameState) => boolean

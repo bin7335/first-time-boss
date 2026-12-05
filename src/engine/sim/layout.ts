@@ -28,17 +28,39 @@ export interface LayoutAnalysis {
   avgServeDist: number
   makeDist: number
   ambience: number
+  /** 넓은 매장일수록 같은 장식의 효과가 옅어지는 정도(가장 작은 매장 = 1) */
+  roomScale: number
   priceBonus: number
   trustBonus: number
   crowd: number
   staffRest: number
   dessertBoost: number
+  /** 설비가 더해 주는 사람 손 제조량·서빙량 배수(0.25 = +25%) */
+  makeBoost: number
+  serveBoost: number
+  /** 포장 손님 비율(기본값 + 포장 창구) */
+  takeout: number
+  /** 매달 저절로 오르는 인지도(포토존) */
+  buzz: number
   /** 화면에 그릴 동선 */
   paths: { serve: Cell[][]; make: Cell[][]; customer: Cell[] }
   warnings: string[]
 }
 
-const SEAT_KINDS: FurnitureKind[] = ['table2', 'table4', 'sofa']
+const SEAT_KINDS: FurnitureKind[] = ['table2', 'table4', 'table6', 'sofa']
+
+/** 포장 손님 기본 비율(좌석이 필요 없음) */
+export const TAKEOUT = 0.35
+/** 설비 효과의 상한 */
+export const EQUIP_CAP = { make: 0.3, serve: 0.3, takeout: 0.2, price: 0.1, buzz: 3 }
+/** 장식으로 올릴 수 있는 분위기 상한 */
+export const AMBIENCE_CAP = 18
+/** 가장 작은 매장(12×8칸)의 넓이. 이보다 넓으면 그만큼 더 꾸며야 같은 분위기가 납니다. */
+const BASE_CELLS = 96
+
+export function roomScale(w: number, h: number): number {
+  return Math.max(1, Math.sqrt((w * h) / BASE_CELLS))
+}
 
 export function footprint(p: Placed): Rect {
   const def = furnitureById[p.defId]
@@ -223,22 +245,40 @@ export function analyzeLayout(w: number, h: number, placed: Placed[]): LayoutAna
     warnings.push('재료 선반 → 제조대 → 카운터 길이 끊겼어요.')
   }
 
-  // 분위기: 장식 + 창가 좌석 - 혼잡
+  // 분위기: 장식 + 창가 좌석 - 혼잡. 같은 장식은 세 개째부터 절반만 쳐 주고, 넓은 매장은 그만큼 더 꾸며야 합니다.
   let deco = 0
   let staffRest = 0
   let dessertBoost = 0
+  let makeBoost = 0
+  let serveBoost = 0
+  let takeout = 0
+  let priceBoost = 0
+  let buzz = 0
   let occupiedCells = 0
+  const copies: Record<string, number> = {}
   for (const p of placed) {
     const def = furnitureById[p.defId]
-    deco += def.ambience ?? 0
+    const nth = (copies[p.defId] = (copies[p.defId] ?? 0) + 1)
+    deco += (def.ambience ?? 0) * (nth <= 2 ? 1 : 0.5)
     staffRest += def.staffRest ?? 0
     dessertBoost += def.dessertBoost ?? 0
     occupiedCells += def.w * def.h
+    // 일하는 설비: 필수 시설은 두 번째 것부터, 그리고 걸어서 닿을 수 있어야 효과가 납니다.
+    const counts = !(def.required && nth === 1)
+    const works = def.makeBoost || def.serveBoost || def.takeout
+    if (counts && works && nearest(w, fromEntry, accessCells(w, h, occ, p))) {
+      makeBoost += def.makeBoost ?? 0
+      serveBoost += def.serveBoost ?? 0
+      takeout += def.takeout ?? 0
+    }
+    priceBoost += def.priceBoost ?? 0
+    buzz += def.buzz ?? 0
   }
   const crowd = occupiedCells / (w * h)
   const crowdPenalty = Math.max(0, crowd - 0.5) * 40
   if (crowdPenalty > 0) warnings.push('가구가 너무 많아 답답해요.')
-  const ambience = Math.min(deco, 18) + windowSeats * 0.5 - crowdPenalty
+  const scale = roomScale(w, h)
+  const ambience = Math.min(deco / scale, AMBIENCE_CAP) + windowSeats * 0.5 - crowdPenalty
 
   return {
     entryOpen,
@@ -251,11 +291,16 @@ export function analyzeLayout(w: number, h: number, placed: Placed[]): LayoutAna
     avgServeDist,
     makeDist,
     ambience,
-    priceBonus: clamp(ambience * 0.008, -0.05, 0.15),
+    roomScale: scale,
+    priceBonus: clamp(ambience * 0.008, -0.05, 0.15) + Math.min(priceBoost, EQUIP_CAP.price),
     trustBonus: clamp(ambience / 10, -1, 1.5),
     crowd,
     staffRest: Math.min(staffRest, 6),
     dessertBoost: Math.min(dessertBoost, 0.5),
+    makeBoost: Math.min(makeBoost, EQUIP_CAP.make),
+    serveBoost: Math.min(serveBoost, EQUIP_CAP.serve),
+    takeout: TAKEOUT + Math.min(takeout, EQUIP_CAP.takeout),
+    buzz: Math.min(buzz, EQUIP_CAP.buzz),
     paths: {
       serve: servePaths,
       make: makePaths,

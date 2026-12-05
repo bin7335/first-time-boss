@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { Btn, Chip, cx, Panel } from '../components/kit'
 import { FURNITURE, furnitureById } from '../data'
 import { levelOf } from '../engine/sim/economy'
-import { analyzeLayout } from '../engine/sim/layout'
+import { AMBIENCE_CAP, analyzeLayout } from '../engine/sim/layout'
 import { pct, won } from './fmt'
 import { heldValid, previewLayout, useGame } from './store'
 
@@ -43,11 +43,13 @@ export function EditPanel() {
           <div className="text-[10px] font-bold text-ink-soft">🟢 서빙 효율</div>
           <span className="font-display text-base">{pct(a.serveEff)}</span>
           <Delta now={a.serveEff} base={base.serveEff} percent />
+          {a.serveBoost > 0 && <span className="ml-1 text-xs text-ink-soft">설비 +{Math.round(a.serveBoost * 100)}%</span>}
         </div>
         <div className="rounded-xl bg-cream px-2 py-1.5">
           <div className="text-[10px] font-bold text-ink-soft">🔵 제조 효율</div>
           <span className="font-display text-base">{pct(a.makeEff)}</span>
           <Delta now={a.makeEff} base={base.makeEff} percent />
+          {a.makeBoost > 0 && <span className="ml-1 text-xs text-ink-soft">설비 +{Math.round(a.makeBoost * 100)}%</span>}
         </div>
         <div className="rounded-xl bg-cream px-2 py-1.5">
           <div className="text-[10px] font-bold text-ink-soft">좌석</div>
@@ -62,6 +64,9 @@ export function EditPanel() {
           <span className="ml-1 text-xs text-ink-soft">값 +{Math.round(a.priceBonus * 100)}%</span>
         </div>
       </div>
+      {a.roomScale > 1.05 && a.ambience < AMBIENCE_CAP - 0.5 && (
+        <div className="mt-1 text-[11px] text-ink-soft">매장이 넓어져서 같은 장식으로는 분위기가 덜 살아요. 여러 가지로 골고루 꾸며 보세요.</div>
+      )}
       {a.warnings.length > 0 && (
         <div className="mt-1.5 space-y-0.5 rounded-xl border-2 border-rose/50 bg-rose/10 px-2 py-1.5 text-xs text-rose">
           {a.warnings.map((w) => (
@@ -105,12 +110,12 @@ export function EditPanel() {
       <div className="mt-2 text-[11px] font-bold text-ink-soft">가구 들이기 · 현금 {won(g.cash)}</div>
       <div className="soft-scroll mt-1 min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
         {FURNITURE.filter((def) => def.price > 0)
-          .sort((x, y) => x.price - y.price)
+          .sort((x, y) => (x.minLevel ?? 0) - (y.minLevel ?? 0) || x.price - y.price)
           .map((def) => (
             <button
               key={def.id}
               type="button"
-              disabled={g.cash < def.price}
+              disabled={g.cash < def.price || (def.minLevel ?? 0) > g.officeLevel}
               onClick={() => holdNew(def.id)}
               className={cx(
                 'flex w-full cursor-pointer items-center gap-2 rounded-xl border-2 px-2 py-1.5 text-left disabled:cursor-not-allowed disabled:opacity-45',
@@ -126,7 +131,10 @@ export function EditPanel() {
                 </span>
                 <span className="block truncate text-[11px] text-ink-soft">{def.desc}</span>
               </span>
-              <span className="shrink-0 font-display text-sm">{won(def.price)}</span>
+              <span className="shrink-0 text-right font-display text-sm">
+                {won(def.price)}
+                {(def.minLevel ?? 0) > g.officeLevel && <span className="block text-[10px] text-ink-soft">🔒 더 넓은 매장에서</span>}
+              </span>
             </button>
           ))}
       </div>

@@ -8,6 +8,7 @@ import { ENERGY_COST, PROMO_COST } from '../../engine/sim/energy'
 import { GRADES, GRADE_LABEL, gradeOf, rewardText, type PlayKind } from '../../engine/sim/play'
 import type { GameState, Grade } from '../../engine/types'
 import { josa } from '../fmt'
+import { sfx } from '../sfx'
 import { useGame } from '../store'
 import { Box, Head, Sheet } from '../ui'
 import { BrewTiming } from './BrewTiming'
@@ -134,6 +135,7 @@ export function PlayModal({ kind, vid }: { kind: PlayKind; vid?: string }) {
       const after = useGame.getState().g
       const fresh = after && after.unlockedMenus.length > known ? after.unlockedMenus[after.unlockedMenus.length - 1] : null
       const resting = !!fresh && !after!.activeMenus.includes(fresh)
+      if (res.ok) sfx(grade === 'great' ? 'great' : grade === 'good' ? 'good' : 'open')
       setResult({ grade, score, max, message: res.message, resting })
       setStage('result')
     },

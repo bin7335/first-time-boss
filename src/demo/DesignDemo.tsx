@@ -7,7 +7,7 @@ import { Btn, Chip, DockBtn, EnergyBar, Panel, Stat } from '../components/kit'
 import { EMPLOYEES, furnitureById, industryById } from '../data'
 import { FOUNDER_LOOKS, type Mood } from '../engine/art/animals'
 import { PALETTES, SEASON_LOOK, type Palette } from '../engine/art/palette'
-import { Bubble, Character, Marker } from '../engine/scene/Character'
+import { Bubble, Character, Marker, type Doing } from '../engine/scene/Character'
 import { cellToWorld, placedCenter } from '../engine/scene/coords'
 import { FurnitureMesh } from '../engine/scene/FurnitureMesh'
 import { Label, LabelLayer, LabelProjector } from '../engine/scene/labels'
@@ -219,7 +219,7 @@ const COLS = 6;
 const GAP_X = 1.3;
 const GAP_Y = 1.8;
 
-function LineupRig() {
+function LineupRig({ rows }: { rows: number }) {
   const camera = useThree((s) => s.camera) as OrthographicCamera;
   const size = useThree((s) => s.size);
   useEffect(() => {
@@ -227,10 +227,10 @@ function LineupRig() {
     camera.lookAt(0, 0.35, 0);
     camera.zoom = Math.min(
       size.width / (COLS * GAP_X + 0.3),
-      size.height / (GAP_Y * 3 + 0.5),
+      size.height / (GAP_Y * rows + 0.5),
     );
     camera.updateProjectionMatrix();
-  }, [camera, size]);
+  }, [camera, size, rows]);
   return null;
 }
 
@@ -251,33 +251,58 @@ interface Entry {
   mood?: Mood;
   walking?: boolean;
   robot?: boolean;
+  doing?: Doing;
+  /** 내려놓기처럼 한 번 하고 끝나는 동작은 잠깐 쉬었다가 되풀이합니다. */
+  repeat?: boolean;
+  seated?: boolean;
 }
 
-function LineupScene() {
+/** 한 번 하고 끝나는 동작을 2.4초마다 다시 보여 줍니다. */
+function Repeating({ entry }: { entry: Entry }) {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    const id = setInterval(() => setOn((v) => !v), 2400);
+    return () => clearInterval(id);
+  }, []);
+  return <Character look={entry.look} doing={on ? entry.doing : "carry"} />;
+}
+
+/** cast: 캐릭터 모음 · moves: 동작 모음 */
+type LineupKind = "cast" | "moves";
+
+function LineupScene({ kind }: { kind: LineupKind }) {
   const fox = EMPLOYEES.find((e) => e.id === "fox-latte")!;
-  const rows: Entry[][] = [
+  const owl: AvatarLook = {
+    animal: "owl",
+    fur: "#b9a48c",
+    accent: "#f6ead9",
+    outfit: "#5b6b8c",
+  };
+  const all: Entry[][] = [
     FOUNDER_LOOKS.map((f) => ({ name: "대표 · " + f.name, look: f.look })),
     EMPLOYEES.map((e) => ({ name: e.name + " · " + e.role, look: e.look })),
     [
-      { name: "평소", look: fox.look },
+      { name: "걷기", look: FOUNDER_LOOKS[3].look, walking: true },
+      { name: "쟁반 나르기", look: fox.look, walking: true, doing: "carry" },
+      { name: "내려놓기", look: fox.look, doing: "serve", repeat: true },
+      { name: "만들기", look: EMPLOYEES[0].look, doing: "work" },
+      { name: "선반에서 꺼내기", look: EMPLOYEES[1].look, doing: "reach" },
+      { name: "테이블 닦기", look: EMPLOYEES[2].look, doing: "wipe" },
+    ],
+    [
+      { name: "대걸레질", look: EMPLOYEES[3].look, doing: "mop" },
+      { name: "인사", look: fox.look, mood: "happy", doing: "wave" },
+      { name: "앉아서 마시기", look: owl, seated: true },
       { name: "기쁨", look: fox.look, mood: "happy" },
       { name: "지침", look: fox.look, mood: "tired" },
-      { name: "걷기", look: FOUNDER_LOOKS[3].look, walking: true },
-      {
-        name: "방문자(부엉이)",
-        look: {
-          animal: "owl",
-          fur: "#b9a48c",
-          accent: "#f6ead9",
-          outfit: "#5b6b8c",
-        },
-      },
-      { name: "서빙 로봇", robot: true },
+      { name: "서빙 로봇", robot: true, walking: true, doing: "carry" },
     ],
   ];
+  const rows = kind === "cast" ? all.slice(0, 2) : all.slice(2);
+  const mid = (rows.length - 1) / 2;
   return (
     <>
-      <LineupRig />
+      <LineupRig rows={rows.length} />
       <LabelProjector layer="lineup" />
       <hemisphereLight args={["#fff6e8", "#e8d9c4", 1.2]} />
       <directionalLight position={[4, 8, 6]} intensity={1.2} />
@@ -285,19 +310,31 @@ function LineupScene() {
         row.map((c, i) => (
           <group
             key={r + "-" + i}
-            position={[(i - (row.length - 1) / 2) * GAP_X, (1 - r) * GAP_Y, 0]}
+            position={[(i - (row.length - 1) / 2) * GAP_X, (mid - r) * GAP_Y, 0]}
           >
             <mesh position={[0, -0.04, 0]}>
               <cylinderGeometry args={[0.46, 0.5, 0.08, 28]} />
               <meshToonMaterial color="#f3dfbd" />
             </mesh>
             <Sway offset={i * 0.7 + r}>
-              <Character
-                look={c.look}
-                mood={c.mood}
-                walking={c.walking}
-                robot={c.robot}
-              />
+              {c.seated && (
+                <mesh position={[0, 0.27, 0]}>
+                  <cylinderGeometry args={[0.2, 0.17, 0.54, 16]} />
+                  <meshToonMaterial color="#d9a679" />
+                </mesh>
+              )}
+              {c.repeat ? (
+                <Repeating entry={c} />
+              ) : (
+                <Character
+                  look={c.look}
+                  mood={c.mood}
+                  walking={c.walking}
+                  robot={c.robot}
+                  doing={c.doing}
+                  seatY={c.seated ? 0.47 : undefined}
+                />
+              )}
             </Sway>
             <Label layer="lineup" position={[0, -0.5, 0]}>
               <div className="whitespace-nowrap rounded-full bg-cream px-2.5 py-1 font-display text-[13px] text-ink">
@@ -311,7 +348,7 @@ function LineupScene() {
   );
 }
 
-function Lineup({ onClose }: { onClose: () => void }) {
+function Lineup({ kind, onClose }: { kind: LineupKind; onClose: () => void }) {
   return (
     <div
       className="absolute inset-0 z-50 flex items-center justify-center bg-ink/30 p-4"
@@ -320,7 +357,7 @@ function Lineup({ onClose }: { onClose: () => void }) {
       <div className="w-full max-w-4xl" onClick={(e) => e.stopPropagation()}>
         <Panel className="pop-in p-5">
           <div className="mb-1 flex items-center justify-between">
-            <h2 className="font-display text-2xl">캐릭터 모음</h2>
+            <h2 className="font-display text-2xl">{kind === "cast" ? "캐릭터 모음" : "동작 모음"}</h2>
             <Btn size="sm" onClick={onClose}>
               닫기
             </Btn>
@@ -336,7 +373,7 @@ function Lineup({ onClose }: { onClose: () => void }) {
               dpr={[1, 1.75]}
               camera={{ near: 0.1, far: 50 }}
             >
-              <LineupScene />
+              <LineupScene kind={kind} />
             </Canvas>
             <LabelLayer layer="lineup" />
           </div>
@@ -359,7 +396,8 @@ export default function DesignDemo() {
   const [dest, setDest] = useState<MapId>('town')
   const [level, setLevel] = useState(0)
   const [spotIdx, setSpotIdx] = useState(TOWN_SPOTS.findIndex((s) => s.id === 'shop'))
-  const [lineup, setLineup] = useState(false)
+  // 주소 끝이 #moves면 동작 모음부터 엽니다.
+  const [lineup, setLineup] = useState<LineupKind | null>(() => (window.location.hash === '#moves' ? 'moves' : null))
   // 화면이 작으면(미리보기 창 등) 장면을 가리지 않도록 패널을 접어 둡니다.
   const [roomy] = useState(() => window.innerHeight >= 700)
   const [card, setCard] = useState(roomy)
@@ -604,8 +642,11 @@ export default function DesignDemo() {
           ))}
         </div>
         <div className="mt-3 flex gap-2">
-          <Btn size="sm" tone="leaf" onClick={() => setLineup(true)}>
+          <Btn size="sm" tone="leaf" onClick={() => setLineup('cast')}>
             캐릭터 모음
+          </Btn>
+          <Btn size="sm" tone="leaf" onClick={() => setLineup('moves')}>
+            동작 모음
           </Btn>
           {map === 'shop' && (
             <Btn size="sm" onClick={() => setCard((v) => !v)}>
@@ -615,7 +656,7 @@ export default function DesignDemo() {
         </div>
       </Panel>
 
-      {lineup && <Lineup onClose={() => setLineup(false)} />}
+      {lineup && <Lineup kind={lineup} onClose={() => setLineup(null)} />}
     </div>
   )
 }

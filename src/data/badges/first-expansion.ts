@@ -6,6 +6,7 @@ const item: BadgeDef = {
   emoji: '🏠',
   group: 'growth',
   desc: '매장을 처음으로 넓혔어요.',
+  hint: '매장을 한 번 넓혀 보세요.',
   title: '가게를 키운',
   check: (g) => g.officeLevel >= 1,
 }

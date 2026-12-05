@@ -74,7 +74,9 @@ export function Stat({
         onClick ? 'cursor-pointer' : 'cursor-default',
       )}
     >
-      <span className="text-lg leading-none">{icon}</span>
+      <span aria-hidden="true" className="text-lg leading-none">
+        {icon}
+      </span>
       <span className="flex flex-col leading-tight">
         <span className="text-[10px] font-semibold text-ink-soft">{label}</span>
         <span className={cx('font-display text-[15px]', warn && 'text-rose')}>{value}</span>
@@ -89,6 +91,11 @@ export function EnergyBar({ energy, max }: { energy: number; max: number }) {
   const tone = ratio > 0.5 ? 'bg-leaf' : ratio > 0.2 ? 'bg-sun' : 'bg-rose'
   return (
     <div
+      role="meter"
+      aria-label="행동력"
+      aria-valuemin={0}
+      aria-valuemax={max}
+      aria-valuenow={energy}
       title="하는 일마다 드는 행동력이 달라요. 결산하면 다시 가득 차요."
       className="flex items-center gap-2 rounded-2xl border-2 border-line bg-paper/95 px-3 py-2 shadow-[0_4px_0_0_rgba(91,70,54,0.1)]"
     >
@@ -132,7 +139,9 @@ export function DockBtn({
           : 'border-line bg-paper/95 text-ink shadow-[0_4px_0_0_rgba(91,70,54,0.12)]',
       )}
     >
-      <span className="text-xl leading-none">{icon}</span>
+      <span aria-hidden="true" className="text-xl leading-none">
+        {icon}
+      </span>
       <span className="mt-1 font-display text-[11px] leading-none">{label}</span>
       {badge !== undefined && (
         <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-rose px-1 font-display text-[11px] text-white">

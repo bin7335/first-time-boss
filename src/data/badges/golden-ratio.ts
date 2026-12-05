@@ -6,6 +6,7 @@ const item: BadgeDef = {
   emoji: '⚖️',
   group: 'balance',
   desc: '황금비율을 6개월 연속 유지했어요.',
+  hint: 'AI와 사람 손의 황금비율을 6개월 이어 가 보세요.',
   title: '황금비율을 찾은',
   check: (g) => g.stats.bestGoldenStreak >= 6,
 }

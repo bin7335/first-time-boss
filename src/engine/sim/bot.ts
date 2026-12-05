@@ -1,6 +1,6 @@
 // 자동 플레이 봇. "평범하게 신경 써서 하는 플레이어"를 흉내 내어 난이도 수치를 검증하는 데 씁니다.
 import { aiToolById, employeeById, menuById } from '../../data'
-import type { GameState, Placed } from '../types'
+import type { GameState, Grade, Placed } from '../types'
 import * as act from './actions'
 import { capacity, creditLeft, fixedCosts, GOLDEN, layoutOf, levelOf, nextLevelOf, runway, TOTAL_TURNS } from './economy'
 import { canAfford } from './energy'
@@ -11,7 +11,8 @@ function automationWith(g: GameState, toolId: string): number {
   return capacity(probe, layoutOf(g)).automation
 }
 
-const SEAT_IDS = new Set(['table2', 'table4', 'sofa'])
+const SEAT_IDS = new Set(['table2', 'table4', 'table6', 'sofa'])
+const DECO = ['lamp', 'plant', 'bookshelf', 'sofa']
 
 /** 둘 수 있는 자리 후보. 좌석은 제조대에서 가까운 곳부터, 나머지는 창가(위쪽)부터 봅니다. */
 function spots(g: GameState, defId: string): Placed[] {
@@ -52,12 +53,30 @@ function freeActions(g: GameState): void {
   g.activeMenus = ranked.slice(0, lv.menuSlots)
 
   // 좌석이 병목이면 테이블 추가
+  const count = (id: string) => g.furniture.filter((p) => p.defId === id).length
   if (last?.bottleneck === 'seats' && g.cash > 400 && layout.crowd < 0.42) {
-    if (!buyAt(g, 'table4')) buyAt(g, 'table2')
+    if (g.officeLevel >= 1 && g.cash > 1200 && count('takeout-window') < 2) buyAt(g, 'takeout-window')
+    else if (!(g.officeLevel >= 1 && buyAt(g, 'table6')) && !buyAt(g, 'table4')) buyAt(g, 'table2')
   }
-  // 분위기·휴게
-  if (g.cash > 900 && layout.ambience < 8 && layout.crowd < 0.42) buyAt(g, g.history.length % 2 === 0 ? 'lamp' : 'plant')
+  // 일손이 막히고 함께 일하는 사람이 있으면 설비를 하나 더(혼자일 때는 사람을 먼저 구합니다)
+  const spare = g.cash - fixedCosts(g).total * 4
+  if (g.staff.length >= 1 && layout.crowd < 0.42) {
+    if (last?.bottleneck === 'make' && spare > 400 && layout.makeBoost < 0.3) {
+      if (!(g.officeLevel >= 1 && count('oven') < 1 && buyAt(g, 'oven'))) buyAt(g, 'machine')
+    }
+    if (last?.bottleneck === 'serve' && spare > 300 && layout.serveBoost < 0.3) buyAt(g, 'counter')
+  }
+  // 분위기·휴게: 여유가 생길수록 골고루 꾸밉니다.
+  const wantAmbience = spare > 3000 ? 18 : spare > 1200 ? 12 : 8
+  if (g.cash > 900 && spare > 100 && layout.ambience < wantAmbience && layout.crowd < 0.42) {
+    const pick = [...DECO].sort((x, y) => count(x) - count(y))[0]
+    buyAt(g, pick)
+  }
   if (g.staff.length >= 2 && layout.staffRest < 3 && g.cash > 600) buyAt(g, 'rest-chair')
+  if (g.officeLevel >= 2 && spare > 3000) {
+    if (count('roaster') < 1) buyAt(g, 'roaster')
+    else if (count('photo-zone') < 1) buyAt(g, 'photo-zone')
+  }
 
   // AI 도구: 병목을 풀어 주되 자동화가 과해지지 않게
   const tryTool = (id: string, minCash: number) => {
@@ -89,7 +108,7 @@ function freeActions(g: GameState): void {
   if (g.debt > 0 && g.cash > fixed * 6) act.repay(g, Math.min(g.debt, Math.floor(g.cash - fixed * 5)))
 }
 
-function apActions(g: GameState): void {
+function apActions(g: GameState, skill: Grade): void {
   const lv = levelOf(g)
   const last = g.history[g.history.length - 1]
   const capacityBound = last ? last.bottleneck === 'make' || last.bottleneck === 'serve' : g.turn >= 1
@@ -103,6 +122,7 @@ function apActions(g: GameState): void {
       const room = g.staff.filter((s) => !s.temp).length < lv.maxStaff
       if (room && capacityBound && g.cash > (fixed + emp.salary) * 3) {
         act.meetVisitor(g, v.id)
+        act.interviewApplicant(g, v.id, skill)
         act.hireApplicant(g, v.id)
       }
     } else if (v.offer) {
@@ -122,25 +142,28 @@ function apActions(g: GameState): void {
   // 지친 직원 챙기기
   for (const s of [...g.staff].sort((a, b) => a.condition - b.condition)) {
     if (!canAfford(g, 'care')) break
-    if (s.condition < 45) act.careStaff(g, s.uid)
+    if (s.condition < 45) act.careStaff(g, s.uid, skill)
   }
 
   // 남은 행동력
   let guard = 0
   while (guard++ < 6) {
     const wantPromo = (!last || last.bottleneck === 'demand') && g.awareness < 90 && g.cash > 100 && g.month.promos < 2
-    if (capacityBound && !g.month.helped && canAfford(g, 'serve')) act.helpServing(g)
-    else if (wantPromo && canAfford(g, 'promo')) act.promote(g)
-    else if (canAfford(g, 'develop')) act.developMenu(g)
+    if (capacityBound && !g.month.helped && canAfford(g, 'serve')) act.helpServing(g, skill)
+    else if (wantPromo && canAfford(g, 'promo')) act.promote(g, skill)
+    else if (canAfford(g, 'develop')) act.developMenu(g, skill)
     else break
   }
 }
 
-/** 한 달을 플레이하고 결산까지 마칩니다. 게임이 끝났으면 false */
-export function botPlayMonth(g: GameState): boolean {
+/**
+ * 한 달을 플레이하고 결산까지 마칩니다. 게임이 끝났으면 false.
+ * skill은 미니게임 솜씨예요. 기본값 '좋아요'는 미니게임을 무난하게 해내는 보통 플레이어입니다.
+ */
+export function botPlayMonth(g: GameState, skill: Grade = 'good'): boolean {
   if (g.phase !== 'explore') return false
   freeActions(g)
-  apActions(g)
+  apActions(g, skill)
   act.settle(g)
   act.afterReport(g)
   // 위 함수들이 g.phase를 바꾸므로, 좁혀진 타입을 풀고 다시 읽습니다.
@@ -149,7 +172,7 @@ export function botPlayMonth(g: GameState): boolean {
   return phase() === 'explore'
 }
 
-export function runBot(difficultyId: string, seed: number, months = TOTAL_TURNS): GameState {
+export function runBot(difficultyId: string, seed: number, months = TOTAL_TURNS, skill: Grade = 'good'): GameState {
   const g = act.newGame({
     companyName: '봇 카페',
     pitchLine: '',
@@ -158,6 +181,6 @@ export function runBot(difficultyId: string, seed: number, months = TOTAL_TURNS)
     difficultyId,
     seed,
   })
-  for (let i = 0; i < months; i++) if (!botPlayMonth(g)) break
+  for (let i = 0; i < months; i++) if (!botPlayMonth(g, skill)) break
   return g
 }

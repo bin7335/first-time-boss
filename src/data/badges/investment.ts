@@ -6,6 +6,7 @@ const item: BadgeDef = {
   emoji: '🤝',
   group: 'growth',
   desc: '투자자에게 투자를 받았어요.',
+  hint: '투자자의 제안을 받아들여 보세요.',
   title: '투자자가 알아본',
   check: (g) => g.investors.length > 0,
 }

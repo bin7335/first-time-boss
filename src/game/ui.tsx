@@ -23,10 +23,14 @@ export function Sheet({
 }) {
   return (
     <div className="absolute inset-0 z-30 flex items-center justify-center bg-ink/30 p-3" onClick={onClose}>
-      <div className={cx('w-full', wide ? 'max-w-3xl' : 'max-w-xl')} onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className={cx('w-full', wide ? 'max-w-3xl' : 'max-w-xl')} onClick={(e) => e.stopPropagation()}>
         <Panel className="pop-in flex max-h-[calc(100dvh-1.5rem)] flex-col p-4">
           <div className="mb-2 flex items-center gap-2">
-            {icon && <span className="text-2xl leading-none">{icon}</span>}
+            {icon && (
+              <span aria-hidden="true" className="text-2xl leading-none">
+                {icon}
+              </span>
+            )}
             <div className="min-w-0">
               <h2 className="font-display text-xl leading-tight">{title}</h2>
               {sub && <div className="text-xs text-ink-soft">{sub}</div>}

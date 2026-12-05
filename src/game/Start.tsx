@@ -201,7 +201,7 @@ export function Start() {
             {step === 'industry' && (
               <>
                 <h2 className="font-display text-2xl">어떤 가게를 열까요?</h2>
-                <p className="text-sm text-ink-soft">지금은 카페부터 깊게 만들었어요. 다른 업종은 차례로 열려요.</p>
+                <p className="text-sm text-ink-soft">첫 가게는 카페로 시작해요.</p>
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   {INDUSTRIES.map((ind) => (
                     <button
@@ -218,7 +218,7 @@ export function Start() {
                       <div className="flex items-center gap-2">
                         <span className="text-3xl">{ind.emoji}</span>
                         <span className="font-display text-lg">{ind.name}</span>
-                        {ind.locked && <Chip>🔒 준비 중</Chip>}
+                        {ind.locked && <Chip>🔒 다음에 만나요</Chip>}
                       </div>
                       <div className="mt-1 text-xs font-bold text-ink-soft">{ind.concept}</div>
                       <div className="text-xs text-ink-soft">{ind.desc}</div>

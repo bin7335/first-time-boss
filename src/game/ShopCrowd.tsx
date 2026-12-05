@@ -81,6 +81,9 @@ function roamState(body: Body, home: Stand, homeDoing: Doing | undefined, pace: 
     hurry: 0,
     /** 대표를 바라보며 멈춰 있던 시간 */
     greet: 0,
+    /** 손을 흔드는 남은 시간과, 이번 만남에 이미 인사했는지 */
+    wave: 0,
+    waved: false,
     walking: false,
   }
 }
@@ -185,8 +188,13 @@ function Roamer({
       } else {
         const greeting = !!pl && near < NOTICE + 0.3
         turnTo(m, greeting ? angleTo(b, pl) : s.idleFacing, dt, 6)
-        // 대표가 말을 걸러 오면 하던 일을 잠깐 멈춥니다.
-        now = greeting ? undefined : atHome ? homeDoing : s.errand?.there
+        // 대표가 말을 걸러 오면 하던 일을 잠깐 멈추고, 처음 한 번은 손을 흔듭니다.
+        if (greeting && !s.waved && id && mood !== 'tired') {
+          s.waved = true
+          s.wave = 1.4
+        } else if (near > NOTICE + 2) s.waved = false
+        s.wave -= dt
+        now = greeting ? (s.wave > 0 ? 'wave' : undefined) : atHome ? homeDoing : s.errand?.there
         s.wait -= dt
         if (s.wait <= 0) {
           const here = cellAt(nav, b.x, b.z)
@@ -392,7 +400,7 @@ function Customer({
     } else if (s.hop && s.access) {
       // 자리 ↔ 옆 칸 사이를 부드럽게 옮깁니다.
       const k = s.hop.sitting ? s.hop.t : 1 - s.hop.t
-      group.position.set(s.access.x + (seat.x - s.access.x) * k, 0, s.access.z + (seat.z - s.access.z) * k)
+      group.position.set(s.access.x + (seat.x - s.access.x) * k, Math.sin(k * Math.PI) * 0.14, s.access.z + (seat.z - s.access.z) * k)
       group.rotation.y = m.facing + (seat.facing - m.facing) * k
     } else {
       group.position.set(b.x, 0, b.z)
@@ -409,15 +417,16 @@ function Customer({
   )
 }
 
-const TABLES: FurnitureKind[] = ['table2', 'table4', 'sofa']
+const TABLES: FurnitureKind[] = ['table2', 'table4', 'table6', 'sofa']
 const STOCK: FurnitureKind[] = ['shelf', 'showcase']
+const BAKE: FurnitureKind[] = ['oven', 'roaster']
 
 function oneOf<T>(list: T[]): T | undefined {
   return list[Math.floor(Math.random() * list.length)]
 }
 
 export function ShopCrowd({ g, cast, nav }: { g: GameState; cast: Cast; nav: Nav }) {
-  // 직원이 하는 일 세 가지: 테이블로 서빙 · 선반에서 재료 가져오기 · 바닥 청소
+  // 직원이 하는 일: 테이블로 서빙 · 테이블 닦기 · 선반에서 재료 꺼내기 · 오븐에서 굽기 · 바닥 청소
   const jobs = useMemo(() => {
     const beside = (kinds: FurnitureKind[], job: Omit<Errand, 'cell' | 'look'>): Errand[] =>
       g.furniture
@@ -426,8 +435,10 @@ export function ShopCrowd({ g, cast, nav }: { g: GameState; cast: Cast; nav: Nav
           const [x, z] = placedCenter(nav.w, nav.h, p)
           return accessCells(nav.w, nav.h, nav.occ, p).map((cell) => ({ cell, look: { x, z }, ...job }))
         })
-    const serve = beside(TABLES, { way: 'carry', there: 'carry', stay: [1.2, 2.2] })
-    const fetch = beside(STOCK, { there: 'work', back: 'carry', stay: [1.6, 2.6] })
+    const serve = beside(TABLES, { way: 'carry', there: 'serve', stay: [1.7, 2.4] })
+    const wipe = beside(TABLES, { there: 'wipe', stay: [2.4, 3.8] })
+    const fetch = beside(STOCK, { there: 'reach', back: 'carry', stay: [1.8, 2.8] })
+    const bake = beside(BAKE, { there: 'work', back: 'carry', stay: [2.2, 3.4] })
     const entry = entryCell(nav.w, nav.h)
     const clean: Errand[] = []
     for (let y = 0; y < nav.h; y++) {
@@ -438,10 +449,23 @@ export function ShopCrowd({ g, cast, nav }: { g: GameState; cast: Cast; nav: Nav
         clean.push({ cell: { x, y }, look: { x: p.x, z: p.z + 1 }, way: 'mop', there: 'mop', back: 'mop', stay: [3, 5] })
       }
     }
-    /** 주로 하는 일(main)을 하다가 가끔 청소합니다. */
-    const mostly = (main: Errand[], cleanRate: number) => () =>
-      main.length === 0 || Math.random() < cleanRate ? oneOf(clean) : oneOf(main)
-    return { server: mostly(serve, 0.3), maker: mostly(fetch, 0.25), robot: () => oneOf(serve) }
+    /** 여러 가지 일 중에서 비중(숫자)에 따라 하나를 고릅니다. 할 곳이 없는 일은 빼고 골라요. */
+    const mix =
+      (...kinds: [Errand[], number][]) =>
+      () => {
+        const open = kinds.filter(([list]) => list.length > 0)
+        let roll = Math.random() * open.reduce((sum, [, weight]) => sum + weight, 0)
+        for (const [list, weight] of open) {
+          roll -= weight
+          if (roll <= 0) return oneOf(list)
+        }
+        return undefined
+      }
+    return {
+      server: mix([serve, 5], [wipe, 2], [clean, 2.5]),
+      maker: mix([fetch, 4], [bake, 3], [wipe, 1], [clean, 2]),
+      robot: () => oneOf(serve),
+    }
   }, [g.furniture, nav])
   const cap = Math.max(1, Math.ceil(cast.customers.length / 4))
   const looks = useMemo(() => cast.customers.map((c) => c.look), [cast.customers])

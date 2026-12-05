@@ -34,13 +34,13 @@ export interface TownSpot {
 
 /** 마을의 장소 목록. 건물 배치와 상호작용 지점이 모두 이 표를 따릅니다. */
 export const TOWN_SPOTS: TownSpot[] = [
-  { id: 'it', kind: 'locked', name: 'IT 스튜디오', emoji: '💻', x: -29, w: 6.5, action: '아직 준비 중인 가게예요', locked: true },
+  { id: 'it', kind: 'locked', name: 'IT 스튜디오', emoji: '💻', x: -29, w: 6.5, action: '이웃 사장님께 인사하기', locked: true },
   { id: 'market', kind: 'market', name: '도매시장', emoji: '📦', x: -19.5, w: 9.5, action: '도매시장에서 재료 사기' },
   { id: 'bank', kind: 'bank', name: '은행', emoji: '🏦', x: -8.5, w: 7.5, action: '은행에서 대출 상담하기' },
   { id: 'shop', kind: 'shop', name: '우리 가게', emoji: '☕', x: 0, w: 7.5, action: '가게로 들어가기' },
   { id: 'plaza', kind: 'plaza', name: '마을 광장', emoji: '⛲', x: 9.5, w: 10, action: '게시판에서 마을 소식 보기' },
-  { id: 'retail', kind: 'locked', name: '굿즈 가게', emoji: '🎁', x: 22, w: 6.5, action: '아직 준비 중인 가게예요', locked: true },
-  { id: 'service', kind: 'locked', name: '힐링 샵', emoji: '🛋️', x: 29.5, w: 6.5, action: '아직 준비 중인 가게예요', locked: true },
+  { id: 'retail', kind: 'locked', name: '굿즈 가게', emoji: '🎁', x: 22, w: 6.5, action: '이웃 사장님께 인사하기', locked: true },
+  { id: 'service', kind: 'locked', name: '힐링 샵', emoji: '🛋️', x: 29.5, w: 6.5, action: '이웃 사장님께 인사하기', locked: true },
   {
     id: 'station',
     kind: 'station',
@@ -48,7 +48,7 @@ export const TOWN_SPOTS: TownSpot[] = [
     emoji: '🚌',
     x: 36.5,
     w: 5,
-    action: '다른 마을 놀러 가기 (준비 중)',
+    action: '버스 시간표 보기',
     locked: true,
   },
 ]
@@ -302,7 +302,7 @@ function PlaceTag({ spot, pos, mine = false, name }: { spot: TownSpot; pos: V3; 
       >
         <span>{spot.emoji}</span>
         <span>{name ?? spot.name}</span>
-        {spot.locked && <span className="rounded-full bg-ink/10 px-1.5 py-0.5 text-[11px]">🔒 준비 중</span>}
+        {spot.kind === 'locked' && <span className="rounded-full bg-ink/10 px-1.5 py-0.5 text-[11px]">이웃 가게</span>}
       </div>
     </Label>
   )

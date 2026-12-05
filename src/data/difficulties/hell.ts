@@ -7,7 +7,7 @@ const item: DifficultyDef = {
   emoji: '🔥',
   concept: 'AI 대격변 생존기',
   desc: '초소액 자금에 고정비가 매달 올라요. 60개월 생존 자체가 훈장.',
-  startCash: 1500,
+  startCash: 1400,
   rentMult: 1.05,
   demandMult: 0.85,
   rescueLimit: 0,

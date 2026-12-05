@@ -42,8 +42,9 @@ export function finalReport(g: GameState): FinalReport {
 
   const valuePoints =
     founderValue >= 40000 ? 30 : founderValue >= 20000 ? 24 : founderValue >= 10000 ? 18 : founderValue >= 5000 ? 12 : founderValue >= 2000 ? 6 : 0
+  const big = g.badges.filter((b) => !badgeById[b.id]?.small).length
   const breakdown = [
-    { label: `뱃지 ${g.badges.length}개`, points: g.badges.length * 5 },
+    { label: `큰 뱃지 ${big}개`, points: big * 5 },
     { label: survived ? '5년 생존' : `${months}개월 운영`, points: survived ? 20 : Math.round((months / TOTAL_TURNS) * 8) },
     { label: '내 지분 가치', points: valuePoints },
     { label: '고객 신뢰도', points: Math.round(g.trust / 10) },

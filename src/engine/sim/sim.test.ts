@@ -18,8 +18,10 @@ function fresh(difficultyId = 'normal', seed = 42): GameState {
 
 describe('데이터', () => {
   it('PRD 기준 수량을 채운다', () => {
-    expect(BADGES).toHaveLength(12)
-    expect(MENUS).toHaveLength(10)
+    // 성적표에 들어가는 큰 뱃지는 12개, 모으는 재미로 두는 작은 뱃지가 더 있습니다.
+    expect(BADGES.filter((b) => !b.small)).toHaveLength(12)
+    expect(BADGES.length).toBeGreaterThan(12)
+    expect(MENUS.length).toBeGreaterThanOrEqual(10)
     expect(FURNITURE.length).toBeGreaterThanOrEqual(10)
   })
 })

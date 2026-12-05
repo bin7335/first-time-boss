@@ -12,6 +12,7 @@ import {
   ingredientPrice,
   levelOf,
   nextLevelOf,
+  previewMonth,
   suggestOrder,
   TOTAL_TURNS,
 } from '../../engine/sim/economy'
@@ -66,17 +67,33 @@ export function DeskModal() {
   const g = useGame((s) => s.g)!
   const { act, close, settleNow, respawn } = useGame.getState()
   const [sure, setSure] = useState(false)
+  const [grow, setGrow] = useState(false)
   const view = useMemo(() => {
     const mods = eventMods(g)
     const { cap, demand, tight, served } = forecastMonth(g)
     const plan = g.order.mode === 'auto' ? suggestOrder(g).order : g.order.manual
     const orderCost = INGREDIENTS.reduce((sum, i) => sum + Math.max(0, plan[i.id] ?? 0) * ingredientPrice(g, i.id, mods), 0)
-    return { cap, demand, tight, served, orderCost }
+    const est = previewMonth(g)
+    return { cap, demand, tight, served, orderCost, est }
   }, [g])
   const fixed = fixedCosts(g)
   const lv = levelOf(g)
   const next = nextLevelOf(g)
   const top = Math.max(1, view.demand, view.cap.seatCap, view.cap.makeCap, view.cap.serveCap)
+  const est = view.est
+  // 넓힌 뒤의 살림: 월세가 얼마나 늘고, 지금 벌이로 감당이 되는지
+  const rentUp = next ? (fixed.rent / lv.rent) * next.rent - fixed.rent : 0
+  const cashAfterGrow = next ? g.cash - next.expandCost : g.cash
+  const monthsAfterGrow = fixed.total + rentUp > 0 ? cashAfterGrow / (fixed.total + rentUp) : 0
+  const growAdvice =
+    view.tight === 'demand'
+      ? '지금은 손님 수가 모자라요. 넓혀도 손님은 그대로라 월세만 늘 수 있어요. 홍보로 손님을 먼저 늘려 보세요.'
+      : est.profit < rentUp
+        ? '지금 버는 돈으로는 늘어나는 월세를 감당하기 빠듯해요. 넓힌 뒤 좌석·직원을 바로 늘릴 돈이 남는지 살펴보세요.'
+        : monthsAfterGrow < 3
+          ? '넓히고 나면 통장이 얇아져요. 석 달 치 고정비는 남겨 두는 편이 안전해요.'
+          : '손님을 다 받지 못하고 있고 여유 자금도 있어요. 넓히기 좋은 때예요.'
+  const growRisky = view.tight === 'demand' || est.profit < rentUp || monthsAfterGrow < 3
   const bars: { key: Bottleneck; icon: string; label: string; value: number }[] = [
     { key: 'demand', icon: '🚶', label: '찾아올 손님', value: view.demand },
     { key: 'seats', icon: '🪑', label: '좌석이 받는 손님', value: view.cap.seatCap },
@@ -138,6 +155,22 @@ export function DeskModal() {
               </span>
             </div>
           </Box>
+          <div
+            className={cx(
+              'mt-2 flex items-center justify-between rounded-2xl border-2 px-3 py-2',
+              est.profit >= 0 ? 'border-leaf-deep bg-leaf/20' : 'border-rose bg-rose/10',
+            )}
+          >
+            <div>
+              <div className="text-xs font-bold text-ink-soft">
+                이대로 결산하면 <Term k="profit" />
+              </div>
+              <div className="text-[11px] text-ink-soft">
+                매출 {won(est.revenue + est.contractIncome)} · 그날그날 운에 따라 조금 달라져요
+              </div>
+            </div>
+            <div className={cx('font-display text-2xl', est.profit >= 0 ? 'text-leaf-deep' : 'text-rose')}>약 {signed(est.profit)}</div>
+          </div>
         </div>
         <div>
           <Head>이번 달 나갈 돈</Head>
@@ -178,18 +211,38 @@ export function DeskModal() {
                 {won(fixed.rent)} → {won((fixed.rent / lv.rent) * next.rent)}
               </div>
             </div>
-            <Btn
-              tone="leaf"
-              disabled={g.cash < next.expandCost}
-              onClick={() => {
-                if (act(expandOffice).ok) {
-                  respawn()
-                  close()
-                }
-              }}
-            >
-              넓히기 · {won(next.expandCost)}
-            </Btn>
+            {!grow && (
+              <Btn tone="leaf" disabled={g.cash < next.expandCost} onClick={() => setGrow(true)}>
+                넓히기 · {won(next.expandCost)}
+              </Btn>
+            )}
+            {grow && (
+              <div className="w-full rounded-xl bg-paper px-3 py-2">
+                <Row label="현금" value={`${won(g.cash)} → ${won(cashAfterGrow)}`} tone={monthsAfterGrow < 3 ? 'bad' : undefined} />
+                <Row label="매달 월세" value={`+${won(rentUp)}`} tone="bad" />
+                <Row label="넓힌 뒤 버틸 수 있는 기간" value={`고정비 ${Math.max(0, Math.floor(monthsAfterGrow))}개월 치`} />
+                <div className={cx('mt-1 text-xs', growRisky ? 'font-bold text-rose' : 'text-leaf-deep')}>
+                  {growRisky ? '⚠️' : '👍'} {growAdvice}
+                </div>
+                <div className="mt-1 text-[11px] text-ink-soft">넓히고 나면 되돌릴 수 없어요.</div>
+                <div className="mt-2 flex gap-2">
+                  <Btn
+                    tone="leaf"
+                    onClick={() => {
+                      if (act(expandOffice).ok) {
+                        respawn()
+                        close()
+                      }
+                    }}
+                  >
+                    네, 넓힐게요
+                  </Btn>
+                  <Btn tone="ghost" onClick={() => setGrow(false)}>
+                    조금 더 생각해 볼게요
+                  </Btn>
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <div className="text-xs text-ink-soft">이미 가장 큰 매장이에요. 🎉</div>

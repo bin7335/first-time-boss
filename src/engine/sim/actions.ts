@@ -1,7 +1,7 @@
 // 플레이어(와 봇)가 할 수 있는 모든 행동. 전부 g를 직접 고치는 순수 함수입니다.
 import { aiToolById, difficultyById, employeeById, furnitureById, industryById, INGREDIENTS, MENUS, menuById } from '../../data'
 import { josa, josaRo } from '../josa'
-import type { AvatarLook, GameState, Grade, Placed } from '../types'
+import type { AvatarLook, GameState, Grade, Placed, StaffMember } from '../types'
 import { awardBadges, computeValuation, creditLeft, difficultyOf, levelOf, nextLevelOf, settleMonth, TOTAL_TURNS } from './economy'
 import { ENERGY_COST, PROMO_COST, type EnergyAction } from './energy'
 import { canPlace, starterLayout } from './layout'
@@ -115,8 +115,15 @@ export function careStaff(g: GameState, staffUid: string, grade?: Grade): Result
   return ok(`${employeeById[s.defId].name}에게 ${snack} 건넸어요. 컨디션 +${gain}`)
 }
 
+/** 매장 단계별 품질 상한. 큰 매장일수록 레시피를 더 다듬을 수 있어요. */
+export const QUALITY_CAP = [0.3, 0.35, 0.4]
+
+export function qualityCap(g: GameState): number {
+  return QUALITY_CAP[Math.min(g.officeLevel, QUALITY_CAP.length - 1)]
+}
+
 const addQuality = (g: GameState, amount: number) => {
-  g.quality = Math.min(0.3, Math.round((g.quality + amount) * 100) / 100)
+  g.quality = Math.max(g.quality, Math.min(qualityCap(g), Math.round((g.quality + amount) * 100) / 100))
 }
 
 /** 연구 한 번. 두 번째마다 신메뉴가 나오고, 더 만들 메뉴가 없으면 품질이 오릅니다. */
@@ -131,6 +138,9 @@ function research(g: GameState): string {
       return `신메뉴 완성! ${next.emoji} ${next.name}`
     }
     return `신메뉴 완성! ${next.emoji} ${next.name} · 메뉴판이 꽉 차서 쉬는 중이에요. 메뉴판에서 바꿔 걸어 주세요.`
+  }
+  if (g.quality >= qualityCap(g)) {
+    return nextLevelOf(g) ? '레시피는 지금 매장에서 다듬을 만큼 다듬었어요. 매장을 넓히면 더 올릴 수 있어요.' : '레시피가 더 다듬을 곳 없이 완벽해요!'
   }
   addQuality(g, 0.03)
   return '레시피를 다듬어 품질이 올랐어요. 판매가 +3%'
@@ -287,11 +297,21 @@ export function acceptOffer(g: GameState, visitorId: string): Result {
   return ok(message)
 }
 
+/** 석 달 넘게 함께한 직원을 갑자기 내보낼 때 주는 돈(한 달 치 월급). 파견 직원은 해당 없음 */
+export function severancePay(s: StaffMember): number {
+  if (s.temp || s.monthsWorked < 3) return 0
+  return Math.round(employeeById[s.defId].salary * (s.salaryMult ?? 1))
+}
+
 export function fireStaff(g: GameState, staffUid: string): Result {
   const s = g.staff.find((x) => x.uid === staffUid)
   if (!s) return fail('직원을 찾을 수 없어요.')
+  const pay = severancePay(s)
+  g.cash -= pay
+  if (pay > 0) g.trust = Math.max(0, g.trust - 1)
   g.staff = g.staff.filter((x) => x.uid !== staffUid)
-  return ok(`${josa(employeeById[s.defId].name, '과', '와')} 작별했어요.`)
+  const name = employeeById[s.defId].name
+  return ok(pay > 0 ? `${josa(name, '과', '와')} 작별했어요. 갑작스러운 이별이라 한 달 치 월급 ${pay}만원을 챙겨 줬어요.` : `${josa(name, '과', '와')} 작별했어요.`)
 }
 
 // ───────── 무료 행동: 가구·AI 도구·메뉴·발주·확장·대출 ─────────
@@ -299,6 +319,7 @@ export function fireStaff(g: GameState, staffUid: string): Result {
 export function buyFurniture(g: GameState, defId: string, x: number, y: number, rot: 0 | 1): Result {
   const def = furnitureById[defId]
   const lv = levelOf(g)
+  if ((def.minLevel ?? 0) > g.officeLevel) return fail('매장을 넓히면 들일 수 있어요.')
   if (g.cash < def.price) return fail('현금이 모자라요.')
   const placed: Placed = { uid: uid(g, 'f'), defId, x, y, rot }
   if (!canPlace(lv.w, lv.h, g.furniture, placed)) return fail('여기에는 놓을 수 없어요.')

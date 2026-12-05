@@ -11,6 +11,7 @@ import { calendar, levelOf } from '../engine/sim/economy'
 import { canPlace, entryCell, footprint, occupancy } from '../engine/sim/layout'
 import type { PlayKind } from '../engine/sim/play'
 import type { GameState, MonthReport, Placed } from '../engine/types'
+import { sfx } from './sfx'
 
 export type MapId = 'shop' | 'town'
 
@@ -191,6 +192,7 @@ export const useGame = create<Store>((set, get) => {
 
     toast(text, tone = 'info') {
       const id = ++toastSeq
+      if (tone !== 'info') sfx(tone)
       set((s) => ({ toasts: [...s.toasts.slice(-3), { id, text, tone }] }))
       window.setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), 3400)
     },
@@ -254,6 +256,7 @@ export const useGame = create<Store>((set, get) => {
       if (!cur || cur.phase !== 'explore') return
       const g = clone(cur)
       const report = rules.settle(g)
+      sfx(report.profit >= 0 ? 'profit' : 'loss')
       set({ g, report, modal: null, edit: null, target: null })
       persist()
     },
@@ -292,6 +295,7 @@ export const useGame = create<Store>((set, get) => {
 
     open(modal) {
       if (get().g?.phase !== 'explore') return
+      sfx('open')
       set({ modal, edit: null, target: null })
     },
     play(kind, vid) {
@@ -337,6 +341,7 @@ export const useGame = create<Store>((set, get) => {
     go(next) {
       const { map, fade, g } = get()
       if (!g || next === map || fade) return
+      sfx('door')
       set({ fade: next, target: null, modal: null, edit: null })
       window.setTimeout(() => {
         if (next === 'shop') spawnInShop(g)
@@ -412,7 +417,10 @@ export const useGame = create<Store>((set, get) => {
       const result = held.uid
         ? get().act((s) => rules.moveFurniture(s, held.uid!, held.x, held.y, held.rot), true)
         : get().act((s) => rules.buyFurniture(s, held.defId, held.x, held.y, held.rot))
-      if (result.ok) set({ edit: { held: null } })
+      if (result.ok) {
+        sfx(held.uid ? 'place' : 'coin')
+        set({ edit: { held: null } })
+      }
     },
 
     sellHeld() {

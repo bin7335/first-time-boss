@@ -6,6 +6,7 @@ const item: BadgeDef = {
   emoji: '🛡️',
   group: 'challenge',
   desc: '나쁜 이벤트를 끝까지 버텨 냈어요.',
+  hint: '나쁜 일이 닥쳐도 끝날 때까지 버텨 보세요.',
   title: '위기를 넘긴',
   check: (g) => g.stats.crisesSurvived > 0,
 }

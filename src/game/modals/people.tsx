@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Btn, Chip } from '../../components/kit'
 import { employeeById, ingredientById, menuById } from '../../data'
-import { acceptOffer, dismissVisitor, fireStaff, hireApplicant, meetVisitor } from '../../engine/sim/actions'
+import { acceptOffer, dismissVisitor, fireStaff, hireApplicant, meetVisitor, severancePay } from '../../engine/sim/actions'
 import { GRADE_LABEL, PLAY, rewardText } from '../../engine/sim/play'
 import { fixedCosts, forecastMonth, levelOf } from '../../engine/sim/economy'
 import { ENERGY_COST } from '../../engine/sim/energy'
@@ -58,6 +58,7 @@ export function StaffModal({ uid }: { uid: string }) {
   const pool = c < 40 ? def.lines.tired : c >= 80 ? def.lines.happy : def.lines.idle
   const line = pool[g.turn % pool.length]
   const tone = c < 40 ? 'rose' : c < 70 ? 'sun' : 'leaf'
+  const pay = severancePay(member)
   return (
     <Sheet
       icon="🧑‍🍳"
@@ -120,6 +121,9 @@ export function StaffModal({ uid }: { uid: string }) {
           </Btn>
         )}
       </div>
+      {sure && pay > 0 && (
+        <div className="mt-1.5 text-right text-xs text-rose">갑자기 헤어지면 한 달 치 월급 {won(pay)}을 챙겨 줘야 하고, 신뢰도가 조금 내려가요.</div>
+      )}
     </Sheet>
   )
 }

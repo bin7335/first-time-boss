@@ -21,6 +21,7 @@ import {
 import { ENERGY_COST, PROMO_COST } from '../../engine/sim/energy'
 import type { GameState } from '../../engine/types'
 import { pct, price, signed, won } from '../fmt'
+import { setSound, soundOn } from '../sfx'
 import { useGame } from '../store'
 import { Box, Head, Meter, Row, Sheet, Term } from '../ui'
 
@@ -476,34 +477,106 @@ export function BoardModal() {
       <Head>우리 가게 한 줄 소개</Head>
       <Box>
         <div className="font-display">“{g.pitchLine}”</div>
-        <div className="mt-1 text-xs text-ink-soft">다른 사장님들과 소개를 주고받고 투자·교환하는 기능은 준비 중이에요.</div>
+        <div className="mt-1 text-xs text-ink-soft">가게 문을 열며 손님들께 건넨 약속이에요.</div>
       </Box>
     </Sheet>
   )
 }
 
-// ───────── 뱃지 ─────────
+// ───────── 뱃지 수첩 ─────────
+
+const BADGE_GROUPS = [
+  { id: 'growth', icon: '🌱', name: '성장' },
+  { id: 'balance', icon: '⚖️', name: '균형' },
+  { id: 'challenge', icon: '🔥', name: '도전' },
+] as const
 
 export function BadgesModal() {
   const g = useG()
+  const got = useMemo(() => new Map(g.badges.map((b) => [b.id, b.turn])), [g.badges])
+  /** 가장 최근에 받은 뱃지를 먼저 펼쳐 보여 줍니다. */
+  const latest = g.badges.at(-1)?.id ?? BADGES_SORTED[0].id
+  const [picked, setPicked] = useState(latest)
+  const pick = BADGES_SORTED.find((b) => b.id === picked) ?? BADGES_SORTED[0]
+  const pickTurn = got.get(pick.id)
+  const total = BADGES_SORTED.length
+
   return (
-    <Sheet icon="🏅" title="뱃지" sub={`${g.badges.length}/${BADGES_SORTED.length}개 모았어요. 5년 성적표 점수에 들어가요.`} onClose={close} wide>
-      <div className="grid gap-1.5 sm:grid-cols-2">
-        {BADGES_SORTED.map((b) => {
-          const got = g.badges.find((x) => x.id === b.id)
-          return (
-            <div key={b.id} className={cx('flex items-center gap-2.5 rounded-2xl border-2 px-3 py-2', got ? 'border-sun bg-sun/20' : 'border-line bg-paper opacity-60')}>
-              <span className={cx('text-2xl', !got && 'grayscale')}>{b.emoji}</span>
-              <div className="min-w-0 flex-1">
-                <div className="font-display leading-tight">{b.name}</div>
-                <div className="text-xs text-ink-soft">{b.desc}</div>
-              </div>
-              {got && <Chip tone="leaf">{calendar(got.turn).label}</Chip>}
-            </div>
-          )
-        })}
+    <Sheet icon="🏅" title="뱃지 수첩" sub="가게를 꾸려 가며 이룬 일들이 여기에 모여요." onClose={close} wide>
+      <div className="flex items-center gap-2.5">
+        <div className="font-display text-lg leading-none">
+          {g.badges.length}
+          <span className="text-sm text-ink-soft">/{total}</span>
+        </div>
+        <div className="flex-1">
+          <Meter value={g.badges.length} max={total} tone="sun" />
+        </div>
       </div>
+
+      {/* 고른 뱃지: 아래쪽 뱃지를 눌러도 보이도록 위에 붙여 둡니다. */}
+      <div
+        className={cx(
+          'sticky top-0 z-10 mt-2.5 flex items-center gap-3 rounded-2xl border-2 p-3 text-sm',
+          pickTurn !== undefined ? 'border-sun bg-[#fbecc0]' : 'border-line bg-cream',
+        )}
+      >
+        <BadgeMedal emoji={pick.emoji} earned={pickTurn !== undefined} small={pick.small} size="lg" />
+        <div className="min-w-0 flex-1">
+          <div className="font-display text-base leading-tight">{pick.name}</div>
+          <div className="mt-0.5 text-xs text-ink-soft">{pickTurn !== undefined ? pick.desc : pick.hint}</div>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {pickTurn !== undefined ? <Chip tone="leaf">{calendar(pickTurn).label}에 받았어요</Chip> : <Chip>아직 못 받았어요</Chip>}
+            {!pick.small && <Chip tone="accent">성적표 +5점</Chip>}
+          </div>
+        </div>
+      </div>
+
+      {BADGE_GROUPS.map((group) => {
+        const list = BADGES_SORTED.filter((b) => b.group === group.id)
+        return (
+          <div key={group.id}>
+            <Head>
+              {group.icon} {group.name} {list.filter((b) => got.has(b.id)).length}/{list.length}
+            </Head>
+            <div className="grid grid-cols-4 gap-x-1 gap-y-2 sm:grid-cols-6">
+              {list.map((b) => {
+                const earned = got.has(b.id)
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    aria-pressed={b.id === pick.id}
+                    aria-label={`${b.name}, ${earned ? '받은 뱃지' : '아직 못 받은 뱃지'}`}
+                    onClick={() => setPicked(b.id)}
+                    className={cx('flex flex-col items-center gap-1 rounded-2xl px-1 py-1.5 transition', b.id === pick.id ? 'bg-cream' : 'hover:bg-cream/60')}
+                  >
+                    <BadgeMedal emoji={b.emoji} earned={earned} small={b.small} />
+                    <span className={cx('line-clamp-2 text-center text-[11px] leading-tight', earned ? 'font-bold' : 'text-ink-soft')}>{b.name}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )
+      })}
     </Sheet>
+  )
+}
+
+/** 둥근 메달. 받은 뱃지는 노랗게, 못 받은 뱃지는 흐리게. 큰 뱃지는 테두리가 두 겹이에요. */
+function BadgeMedal({ emoji, earned, small, size = 'md' }: { emoji: string; earned: boolean; small?: boolean; size?: 'md' | 'lg' }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cx(
+        'grid shrink-0 place-items-center rounded-full border-2 leading-none',
+        size === 'lg' ? 'size-16 text-3xl' : 'size-12 text-2xl',
+        earned ? 'border-sun bg-sun/35 shadow-[inset_0_-3px_0_rgba(0,0,0,0.06)]' : 'border-dashed border-line bg-paper',
+        !small && (earned ? 'ring-2 ring-sun/50 ring-offset-2 ring-offset-paper' : 'ring-2 ring-line/60 ring-offset-2 ring-offset-paper'),
+      )}
+    >
+      <span className={cx(!earned && 'opacity-60 grayscale')}>{emoji}</span>
+    </span>
   )
 }
 
@@ -512,6 +585,7 @@ export function BadgesModal() {
 export function SystemModal() {
   const g = useG()
   const [sure, setSure] = useState(false)
+  const [sound, setSoundOn] = useState(soundOn)
   const { toTitle, eraseSave } = useGame.getState()
   return (
     <Sheet icon="⚙️" title="설정 · 도움말" sub={`${g.companyName} · ${difficultyOf(g).name}`} onClose={close}>
@@ -530,6 +604,16 @@ export function SystemModal() {
       </Box>
       <div className="mt-2 text-xs text-ink-soft">💾 진행 상황은 이 기기 브라우저에 자동으로 저장돼요.</div>
       <div className="mt-3 flex flex-wrap gap-2">
+        <Btn
+          size="sm"
+          aria-pressed={sound}
+          onClick={() => {
+            setSound(!sound)
+            setSoundOn(!sound)
+          }}
+        >
+          {sound ? '🔊 소리 켜짐' : '🔇 소리 꺼짐'}
+        </Btn>
         <Btn size="sm" onClick={toTitle}>
           처음 화면으로
         </Btn>
@@ -547,6 +631,12 @@ export function SystemModal() {
             저장 지우고 새로 시작
           </Btn>
         )}
+      </div>
+      <div className="mt-3 text-[11px] text-ink-soft">
+        이 게임에는 토스팀에서 제공한 토스페이스가 적용되어 있습니다. ·{' '}
+        <a className="underline" href={`${import.meta.env.BASE_URL}tossface/NOTICE.txt`} target="_blank" rel="noreferrer">
+          저작권 안내
+        </a>
       </div>
     </Sheet>
   )

@@ -36,6 +36,8 @@ function Joystick() {
   return (
     <div
       ref={base}
+      role="application"
+      aria-label="걷기 조이스틱. 밀어서 걸어 다녀요."
       className="absolute bottom-5 left-5 z-10 h-[120px] w-[120px] touch-none rounded-full border-2 border-line bg-paper/70 shadow-[0_4px_0_0_rgba(91,70,54,0.12)]"
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId)
@@ -63,6 +65,8 @@ function Toasts() {
   const covered = useGame((s) => !!s.modal || (!!s.g && (s.g.phase !== 'explore' || !!s.g.announce)))
   return (
     <div
+      role="status"
+      aria-live="polite"
       className={cx(
         'pointer-events-none absolute inset-x-0 z-40 flex flex-col items-center gap-1.5 px-3',
         covered ? 'top-2' : 'top-[7.2rem]',

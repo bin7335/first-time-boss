@@ -79,3 +79,12 @@ textarea {
 .drain {
   animation: drain linear both;
 }
+
+/* 토스페이스 그림 문자: 글자 크기에 맞춰 글줄 안에 놓입니다(src/tfjsx). */
+img.tf {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.14em;
+  user-select: none;
+}

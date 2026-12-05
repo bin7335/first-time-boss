@@ -61,4 +61,6 @@ index(INTERVIEWS)
 
 /** 뱃지 표시 순서(성장 → 밸런스 → 도전) */
 const GROUP_ORDER = { growth: 0, balance: 1, challenge: 2 } as const
-export const BADGES_SORTED = [...BADGES].sort((a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group])
+export const BADGES_SORTED = [...BADGES].sort(
+  (a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || Number(a.small ?? false) - Number(b.small ?? false),
+)

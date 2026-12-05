@@ -22,7 +22,9 @@ import type {
   Stock,
 } from '../types'
 import { josa } from '../josa'
-import { analyzeLayout, type LayoutAnalysis } from './layout'
+import { analyzeLayout, TAKEOUT, type LayoutAnalysis } from './layout'
+
+export { TAKEOUT }
 import { rand } from './rng'
 
 /** 손님 1명이 평균적으로 사는 메뉴 개수 */
@@ -31,8 +33,6 @@ export const ITEMS_PER_CUSTOMER = 1.4
 export const FOUNDER = { make: 300, serve: 300, warmth: 6 }
 /** 좌석 1개가 한 달에 받는 손님 수 */
 export const SEAT_TURNS = 60
-/** 포장 손님 비율(좌석이 필요 없음) */
-export const TAKEOUT = 0.35
 /** 대표가 직접 서빙을 도울 때 늘어나는 처리량 */
 export const HELP_SERVE = 250
 /** AI-감성 황금비율 구간 */
@@ -134,6 +134,9 @@ export function capacity(g: GameState, layout: LayoutAnalysis): Capacity {
     humanMake += def.make * cond
     humanServe += def.serve * cond
   }
+  // 머신·카운터가 더 있으면 사람들이 기다리지 않고 동시에 일할 수 있어요.
+  humanMake *= 1 + layout.makeBoost
+  humanServe *= 1 + layout.serveBoost
   let aiMake = 0
   let aiServe = 0
   for (const id of g.aiTools) {
@@ -150,7 +153,7 @@ export function capacity(g: GameState, layout: LayoutAnalysis): Capacity {
     aiServe,
     makeCap: (humanMake + aiMake) * layout.makeEff,
     serveCap: (humanServe + aiServe + help) * layout.serveEff,
-    seatCap: (layout.seats * SEAT_TURNS) / (1 - TAKEOUT),
+    seatCap: (layout.seats * SEAT_TURNS) / (1 - layout.takeout),
     automation: ai / Math.max(1, human + ai),
   }
 }
@@ -321,8 +324,16 @@ export function awardBadges(g: GameState): string[] {
   return got
 }
 
-/** 월말 결산. g를 직접 고치고 결산 보고서를 돌려줍니다. */
-export function settleMonth(g: GameState): MonthReport {
+/**
+ * 결산 전에 내다보는 이번 달 손익. 사본으로 결산을 돌려 보므로 g는 바뀌지 않습니다.
+ * 손님 수의 운(±6%)은 뺀 값이라 실제 결산과 조금 다를 수 있어요.
+ */
+export function previewMonth(g: GameState): MonthReport {
+  return settleMonth(structuredClone(g), 1)
+}
+
+/** 월말 결산. g를 직접 고치고 결산 보고서를 돌려줍니다. fixedNoise를 주면 운을 굴리지 않습니다(미리보기용). */
+export function settleMonth(g: GameState, fixedNoise?: number): MonthReport {
   const layout = layoutOf(g)
   const mods = eventMods(g)
   const notes: string[] = []
@@ -364,7 +375,7 @@ export function settleMonth(g: GameState): MonthReport {
   g.contracts = keep
 
   // 3) 손님 수: 수요와 세 가지 처리능력 중 가장 작은 값
-  const noise = 0.94 + rand(g) * 0.12
+  const noise = fixedNoise ?? 0.94 + rand(g) * 0.12
   const demand = Math.round(expectedDemand(g, layout, mods) * noise)
   const makeCap = Math.max(0, cap.makeCap - makeUsed)
   const limits: [Bottleneck, number][] = [
@@ -459,7 +470,7 @@ export function settleMonth(g: GameState): MonthReport {
   const gain = satisfied * 0.04 * Math.pow(g.trust / 100, 1.5)
   const churn = g.regulars * (0.06 + Math.max(0, 50 - g.trust) / 250)
   g.regulars = Math.max(0, Math.round(g.regulars + gain - churn))
-  g.awareness = clamp(round1(g.awareness - (g.awareness - 15) * 0.06 + Math.min(3, g.regulars / 150)), 0, 120)
+  g.awareness = clamp(round1(g.awareness - (g.awareness - 15) * 0.06 + Math.min(3, g.regulars / 150) + layout.buzz), 0, 120)
 
   // 9) 직원 컨디션
   const rawLimit = Math.max(1, Math.min(cap.makeCap, cap.serveCap))
