@@ -1,5 +1,5 @@
 // 한 달의 흐름을 잇는 창: 대표 자리(계획·결산) · 결산 보고서 · 긴급 구제 · 성적표 · 마을 소식
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Btn, Chip, cx } from '../../components/kit'
 import { badgeById, eventById, INGREDIENTS, ingredientById, menuById } from '../../data'
 import { expandOffice, rescueAmount, rescueEquity } from '../../engine/sim/actions'
@@ -20,6 +20,7 @@ import { canStillAct, ENERGY_COST, type EnergyAction } from '../../engine/sim/en
 import { finalReport } from '../../engine/sim/report'
 import type { Bottleneck, GameState, MonthReport } from '../../engine/types'
 import { pct, signed, won } from '../fmt'
+import { sfx } from '../sfx'
 import { useGame } from '../store'
 import { Box, Head, Meter, Row, Sheet, Term } from '../ui'
 
@@ -260,6 +261,102 @@ function fallbackReport(g: GameState): MonthReport | null {
   return { ...last, trustDelta: 0, regularsDelta: 0, sales: [], purchased: {}, wasted: {}, notes: [], newBadges: [], golden: false }
 }
 
+/** 보고서 줄이 하나씩 나타나는 간격과, 이익 숫자가 굴러 올라가는 시간(밀리초) */
+const REVEAL_FIRST_MS = 150
+const REVEAL_STEP_MS = 250
+const ROLL_MS = 600
+
+/** 움직임 줄이기를 켜 둔 사람에게는 처음부터 다 보여 줘요. */
+function prefersCalm(): boolean {
+  return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+}
+
+/**
+ * 결산 보고서 연출: 들어온 돈 → 나간 돈 → 이익 순서로 보여 주고, 이익 숫자를 굴려 올려요.
+ * 화면에 보여 주는 순서만 바꿀 뿐, 결산 계산·저장과는 상관없어요.
+ * 아무 곳이나 누르거나 아무 키나 치면 바로 끝 장면으로 넘어가요.
+ */
+function useSettleReveal(profit: number, waiting: boolean) {
+  const [skipped, setSkipped] = useState(prefersCalm)
+  const [stage, setStage] = useState(0)
+  const [rolled, setRolled] = useState(0)
+  const shown = skipped ? 3 : stage
+  const roll = skipped ? 1 : rolled
+  const done = shown >= 3 && roll >= 1
+
+  // 문 닫는 막이 걷히면 한 줄씩 차례로 꺼내요.
+  useEffect(() => {
+    if (waiting || skipped || stage >= 3) return
+    const t = setTimeout(() => setStage((s) => s + 1), stage === 0 ? REVEAL_FIRST_MS : REVEAL_STEP_MS)
+    return () => clearTimeout(t)
+  }, [waiting, skipped, stage])
+
+  // 이익이 나타나면 숫자를 0부터 굴려 올려요(처음엔 빠르게, 끝에서 천천히).
+  useEffect(() => {
+    if (skipped || stage < 3) return
+    let raf = 0
+    const start = performance.now()
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / ROLL_MS)
+      setRolled(p)
+      if (p < 1) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [skipped, stage])
+
+  // 흑자·적자 소리는 창이 열릴 때가 아니라 이익 숫자가 보일 때 한 번만 울려요.
+  const rang = useRef(false)
+  const profitUp = profit >= 0
+  useEffect(() => {
+    if (waiting || shown < 3 || rang.current) return
+    rang.current = true
+    sfx(profitUp ? 'profit' : 'loss')
+  }, [waiting, shown, profitUp])
+
+  // 건너뛰기: 연출 중에 누른 클릭은 건너뛰기에만 쓰고, 아래 단추(다음 달로)까지 눌리지 않게 막아요.
+  const doneRef = useRef(done)
+  useEffect(() => {
+    doneRef.current = done
+  }, [done])
+  useEffect(() => {
+    let swallow = false
+    const onDown = () => {
+      swallow = !doneRef.current
+      if (swallow) setSkipped(true)
+    }
+    const onClick = (e: MouseEvent) => {
+      if (!swallow) return
+      swallow = false
+      e.stopPropagation()
+      e.preventDefault()
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (doneRef.current) return
+      e.stopPropagation()
+      e.preventDefault()
+      setSkipped(true)
+    }
+    window.addEventListener('pointerdown', onDown, true)
+    window.addEventListener('click', onClick, true)
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true)
+      window.removeEventListener('click', onClick, true)
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [])
+
+  // 처음엔 빠르게, 끝에서 천천히 멈추는 곡선
+  const eased = 1 - (1 - roll) ** 3
+  return { shown, eased, done }
+}
+
+/** 단계가 되면 살짝 떠오르며 나타나는 묶음 */
+function reveal(on: boolean): string {
+  return cx('transition duration-300 motion-reduce:transition-none', on ? 'translate-y-0 opacity-100' : 'translate-y-1 opacity-0')
+}
+
 export function ReportModal() {
   const g = useGame((s) => s.g)!
   const stored = useGame((s) => s.report)
@@ -272,6 +369,15 @@ export function ReportModal() {
       </Sheet>
     )
   }
+  return <ReportSheet g={g} r={r} />
+}
+
+function ReportSheet({ g, r }: { g: GameState; r: MonthReport }) {
+  const nextMonth = useGame((s) => s.nextMonth)
+  // '가게 문을 닫는 중' 막이 덮여 있는 동안에는 보고서를 꺼내지 않아요.
+  const closing = useGame((s) => s.fade === 'closing')
+  const { shown, eased } = useSettleReveal(r.profit, closing)
+  if (closing) return null
   const lost = Math.max(0, r.demand - r.served)
   const wasted = Object.entries(r.wasted).filter(([, qty]) => qty > 0)
   const sales = [...r.sales].sort((a, b) => b.sold - a.sold)
@@ -280,7 +386,7 @@ export function ReportModal() {
     <Sheet
       icon="📅"
       title={`${calendar(r.turn).label} 결산`}
-      sub={r.profit >= 0 ? '이번 달은 흑자예요!' : '이번 달은 적자예요. 어디서 샜는지 살펴봐요.'}
+      sub={shown < 3 ? '장부를 한 줄씩 맞춰 보고 있어요…' : r.profit >= 0 ? '이번 달은 흑자예요!' : '이번 달은 적자예요. 어디서 샜는지 살펴봐요.'}
       wide
       footer={
         <>
@@ -291,34 +397,43 @@ export function ReportModal() {
         </>
       }
     >
-      <div className={cx('mb-2 rounded-2xl border-2 px-4 py-3 text-center', r.profit >= 0 ? 'border-leaf-deep bg-leaf/20' : 'border-rose bg-rose/10')}>
+      {/* 이익은 들어온 돈·나간 돈을 다 보여 준 다음에 굴러 올라가며 나타나요. */}
+      <div
+        className={cx('mb-2 rounded-2xl border-2 px-4 py-3 text-center', r.profit >= 0 ? 'border-leaf-deep bg-leaf/20' : 'border-rose bg-rose/10', reveal(shown >= 3))}
+      >
         <div className="text-xs font-bold text-ink-soft">
           이번 달 <Term k="profit" />
         </div>
-        <div className={cx('font-display text-4xl', r.profit >= 0 ? 'text-leaf-deep' : 'text-rose')}>{signed(r.profit)}</div>
+        <div className={cx('font-display text-4xl tabular-nums', r.profit >= 0 ? 'text-leaf-deep' : 'text-rose')}>
+          {(r.profit >= 0 ? '+' : '-') + won(Math.abs(r.profit) * eased)}
+        </div>
         <div className="text-xs text-ink-soft">남은 현금 {won(r.cashAfter)}</div>
       </div>
 
       <div className="grid gap-2 sm:grid-cols-2">
         <Box>
-          <div className="mb-1 font-display">들어온 돈</div>
-          <Row label={<Term k="revenue">손님 매출</Term>} value={`+${won(r.revenue)}`} tone="good" />
-          {r.contractIncome > 0 && <Row label="납품 수입" value={`+${won(r.contractIncome)}`} tone="good" />}
-          <div className="mb-1 mt-2 font-display">나간 돈</div>
-          <Row label="재료비" value={`−${won(r.ingredientCost)}`} />
-          <Row label="월세" value={`−${won(r.rent)}`} />
-          <Row label="월급" value={`−${won(r.salaries)}`} />
-          {r.aiFees > 0 && <Row label="AI 구독료" value={`−${won(r.aiFees)}`} />}
-          {r.interest > 0 && <Row label="대출 이자" value={`−${won(r.interest)}`} />}
-          {r.penalties > 0 && <Row label="위약금" value={`−${won(r.penalties)}`} tone="bad" />}
-          {r.wasteValue >= 1 && (
-            <div className="mt-1 text-xs text-rose">
-              🗑️ 재료비 중 {won(r.wasteValue)}어치는 남아서 버렸어요(<Term k="waste" />)
-              {wasted.length > 0 && `: ${wasted.map(([id, qty]) => `${ingredientById[id]?.name ?? id} ${Math.round(qty)}`).join(', ')}`}
-            </div>
-          )}
+          <div className={reveal(shown >= 1)}>
+            <div className="mb-1 font-display">들어온 돈</div>
+            <Row label={<Term k="revenue">손님 매출</Term>} value={`+${won(r.revenue)}`} tone="good" />
+            {r.contractIncome > 0 && <Row label="납품 수입" value={`+${won(r.contractIncome)}`} tone="good" />}
+          </div>
+          <div className={reveal(shown >= 2)}>
+            <div className="mb-1 mt-2 font-display">나간 돈</div>
+            <Row label="재료비" value={`−${won(r.ingredientCost)}`} />
+            <Row label="월세" value={`−${won(r.rent)}`} />
+            <Row label="월급" value={`−${won(r.salaries)}`} />
+            {r.aiFees > 0 && <Row label="AI 구독료" value={`−${won(r.aiFees)}`} />}
+            {r.interest > 0 && <Row label="대출 이자" value={`−${won(r.interest)}`} />}
+            {r.penalties > 0 && <Row label="위약금" value={`−${won(r.penalties)}`} tone="bad" />}
+            {r.wasteValue >= 1 && (
+              <div className="mt-1 text-xs text-rose">
+                🗑️ 재료비 중 {won(r.wasteValue)}어치는 남아서 버렸어요(<Term k="waste" />)
+                {wasted.length > 0 && `: ${wasted.map(([id, qty]) => `${ingredientById[id]?.name ?? id} ${Math.round(qty)}`).join(', ')}`}
+              </div>
+            )}
+          </div>
         </Box>
-        <Box>
+        <Box className={reveal(shown >= 2)}>
           <div className="mb-1 font-display">손님</div>
           <Row label="찾아온 손님" value={`${r.demand.toLocaleString()}명`} />
           <Row label="맞이한 손님" value={`${r.served.toLocaleString()}명`} strong />
@@ -344,44 +459,46 @@ export function ReportModal() {
         </Box>
       </div>
 
-      {sales.length > 0 && (
-        <>
-          <Head>많이 팔린 메뉴</Head>
-          <div className="flex flex-wrap gap-1.5">
-            {sales.map((s) => {
-              const menu = menuById[s.menuId]
-              const short = s.wanted - s.sold
-              return (
-                <div key={s.menuId} className="rounded-xl border-2 border-line bg-paper px-2.5 py-1 text-xs">
-                  <span className="font-display text-sm">
-                    {menu.emoji} {menu.name}
-                  </span>{' '}
-                  {s.sold.toLocaleString()}개
-                  {short > s.wanted * 0.05 && <span className="ml-1 font-bold text-rose">품절 {Math.round(short).toLocaleString()}개</span>}
-                </div>
-              )
-            })}
-          </div>
-        </>
-      )}
+      <div className={reveal(shown >= 3)}>
+        {sales.length > 0 && (
+          <>
+            <Head>많이 팔린 메뉴</Head>
+            <div className="flex flex-wrap gap-1.5">
+              {sales.map((s) => {
+                const menu = menuById[s.menuId]
+                const short = s.wanted - s.sold
+                return (
+                  <div key={s.menuId} className="rounded-xl border-2 border-line bg-paper px-2.5 py-1 text-xs">
+                    <span className="font-display text-sm">
+                      {menu.emoji} {menu.name}
+                    </span>{' '}
+                    {s.sold.toLocaleString()}개
+                    {short > s.wanted * 0.05 && <span className="ml-1 font-bold text-rose">품절 {Math.round(short).toLocaleString()}개</span>}
+                  </div>
+                )
+              })}
+            </div>
+          </>
+        )}
 
-      {(r.notes.length > 0 || r.newBadges.length > 0) && (
-        <>
-          <Head>이번 달 있었던 일</Head>
-          <Box>
-            {r.newBadges.map((id) => (
-              <div key={id} className="font-display text-leaf-deep">
-                {badgeById[id]?.emoji} 뱃지 획득! {badgeById[id]?.name}
-              </div>
-            ))}
-            {r.notes.map((n) => (
-              <div key={n} className="text-xs">
-                · {n}
-              </div>
-            ))}
-          </Box>
-        </>
-      )}
+        {(r.notes.length > 0 || r.newBadges.length > 0) && (
+          <>
+            <Head>이번 달 있었던 일</Head>
+            <Box>
+              {r.newBadges.map((id) => (
+                <div key={id} className="font-display text-leaf-deep">
+                  {badgeById[id]?.emoji} 뱃지 획득! {badgeById[id]?.name}
+                </div>
+              ))}
+              {r.notes.map((n) => (
+                <div key={n} className="text-xs">
+                  · {n}
+                </div>
+              ))}
+            </Box>
+          </>
+        )}
+      </div>
     </Sheet>
   )
 }

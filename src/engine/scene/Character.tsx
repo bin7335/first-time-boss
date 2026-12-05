@@ -420,6 +420,13 @@ interface Props {
   facing?: number
   scale?: number
   walking?: boolean
+  /**
+   * 걷는 빠르기(0 ~ 1, 뛰면 1보다 커요). 없으면 1.
+   * 매 프레임 바뀌는 값은 { current } 꼴로 넘기면 화면을 다시 그리지 않고 읽어 가요.
+   */
+  pace?: number | { current: number }
+  /** 발이 땅에 닿을 때마다 불러요(발소리용). */
+  onFootfall?: () => void
   /** 앉은 자세. 값은 엉덩이가 닿는 높이(스툴 0.47, 소파 0.42) */
   seatY?: number
   /** 하고 있는 일(손에 든 것과 몸동작이 달라집니다) */
@@ -436,6 +443,8 @@ export function Character({
   facing = 0,
   scale = 1.15,
   walking = false,
+  pace,
+  onFootfall,
   seatY,
   doing,
   children,
@@ -457,7 +466,20 @@ export function Character({
   const seated = seatY !== undefined
   const act = seated ? undefined : doing
   /** 지금 자세와 동작 진행 상태(프레임마다 고쳐 씁니다) */
-  const anim = useRef({ pose: restPose(), walk: 0, act: undefined as Doing | undefined, since: 0, blink: 1.5, shut: 0, sipIn: 3, sip: 0 })
+  const anim = useRef({
+    pose: restPose(),
+    walk: 0,
+    /** 걸음 주기(라디안). 빠르기에 맞춰 돌아가므로 천천히 걸으면 천천히 늘어요. */
+    cycle: phase * 10,
+    /** 지난 프레임에 몸이 내려가던 쪽이었는지(발 닿는 순간을 찾으려고) */
+    foot: false,
+    act: undefined as Doing | undefined,
+    since: 0,
+    blink: 1.5,
+    shut: 0,
+    sipIn: 3,
+    sip: 0,
+  })
 
   const body = useMemo(() => {
     if (robot || !look) return null
@@ -482,14 +504,25 @@ export function Character({
     a.since += dt
 
     const freq = tired ? 7.5 : 10
-    const step = Math.sin(t * freq)
+    // 천천히 걸으면 발을 덜 자주, 덜 크게 내딛습니다(빠르기 = 걸음 수 × 보폭). 그래야 발이 미끄러져 보이지 않아요.
+    const speed = Math.max(0, pace === undefined ? 1 : typeof pace === 'number' ? pace : pace.current)
+    const cadence = 0.45 + 0.55 * speed
+    const stride = Math.min(1.25, Math.max(0.3, speed / cadence))
+    a.cycle += dt * freq * cadence
+    const step = Math.sin(a.cycle)
+    // 몸이 가장 낮아지는 순간(cos가 0을 지날 때)이 발이 땅에 닿는 때예요.
+    const down = Math.cos(a.cycle) >= 0
+    if (down !== a.foot) {
+      a.foot = down
+      if (walking && w > 0.5 && speed > 0.1) onFootfall?.()
+    }
     const want = restPose()
 
     // ── 기본: 걷기 + 숨쉬기
-    want.armLx = step * 0.62 * w
-    want.armRx = -step * 0.62 * w
-    want.legL = -step * 0.8 * w
-    want.legR = step * 0.8 * w
+    want.armLx = step * 0.62 * w * stride
+    want.armRx = -step * 0.62 * w * stride
+    want.legL = -step * 0.8 * w * stride
+    want.legR = step * 0.8 * w * stride
     want.lean = 0.07 * w + (tired ? 0.12 : 0)
     want.twist = step * 0.11 * w
     want.sway = step * 0.03 * w + Math.sin(t * 0.9) * 0.012 * still
@@ -497,7 +530,7 @@ export function Character({
     want.headZ = step * 0.035 * w + Math.sin(t * 1.3) * 0.03 * still
     // 가만히 있을 때는 천천히 주위를 둘러봅니다.
     want.headY = Math.sin(t * 0.47) * Math.sin(t * 0.19 + phase) * 0.26 * still
-    want.y = Math.abs(Math.cos(t * freq)) * (mood === 'happy' ? 0.05 : 0.038) * w + Math.sin(t * 2.2) * 0.006 * still
+    want.y = Math.abs(Math.cos(a.cycle)) * (mood === 'happy' ? 0.05 : 0.038) * w * stride + Math.sin(t * 2.2) * 0.006 * still
     want.tail = Math.sin(t * (mood === 'happy' ? 9 : 2.4)) * (mood === 'happy' ? 0.3 : 0.1)
 
     if (seated) {

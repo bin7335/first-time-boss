@@ -140,6 +140,10 @@ export function Hud() {
   const left = runway(g)
   const waiting = g.visitors.filter((v) => !v.met).length
   const quiet = !!edit || !!modal || g.phase !== 'explore' || !!g.announce
+  // 대표가 한 행동으로 바뀐 수치. 그 수치 칸만 숫자를 굴리고 반짝여요.
+  const pulse = useGame((s) => s.pulse)
+  // 지금 [E]로 하려는 일에 행동력이 모자란지
+  const short = !!target?.energy && !target.disabled && g.energy < target.energy
   const dockRest = (
     <>
       {map === 'shop' && <DockBtn icon="🪑" label="배치" onClick={enterEdit} />}
@@ -165,7 +169,15 @@ export function Hud() {
             </span>
           </div>
           <div className="pointer-events-auto contents">
-            <Stat icon="💰" label="현금" value={won(g.cash)} warn={g.cash < 200} onClick={() => open({ id: 'finance' })} />
+            <Stat
+              icon="💰"
+              label="현금"
+              num={g.cash}
+              fmt={won}
+              pulse={pulse?.cash ? pulse.seq : undefined}
+              warn={g.cash < 200}
+              onClick={() => open({ id: 'finance' })}
+            />
             <Stat
               icon="🛫"
               label="런웨이"
@@ -173,11 +185,23 @@ export function Hud() {
               warn={left !== null && left <= 3}
               onClick={() => open({ id: 'finance' })}
             />
-            <Stat icon="💛" label="신뢰도" value={Math.round(g.trust)} warn={g.trust < 35} onClick={() => open({ id: 'finance' })} />
+            <Stat
+              icon="💛"
+              label="신뢰도"
+              num={Math.round(g.trust)}
+              pulse={pulse?.trust ? pulse.seq : undefined}
+              warn={g.trust < 35}
+              onClick={() => open({ id: 'finance' })}
+            />
             <Stat icon="🏢" label="기업가치" value={won(g.valuation)} onClick={() => open({ id: 'finance' })} />
           </div>
           <div className="pointer-events-auto ml-auto">
-            <EnergyBar energy={g.energy} max={Math.max(lv.energy, g.energy)} />
+            <EnergyBar
+              energy={g.energy}
+              max={Math.max(lv.energy, g.energy)}
+              pulse={pulse?.energy ? pulse.seq : undefined}
+              short={short && !quiet}
+            />
           </div>
         </div>
 
@@ -260,18 +284,25 @@ export function Hud() {
               type="button"
               onClick={interact}
               className={cx(
-                'pointer-events-auto flex items-center gap-2.5 rounded-full border-2 border-line bg-paper/95 py-2 pl-2 pr-4 shadow-[0_4px_0_0_rgba(91,70,54,0.14)]',
+                'pointer-events-auto flex items-center gap-2.5 rounded-full border-2 bg-paper/95 py-2 pl-2 pr-4 shadow-[0_4px_0_0_rgba(91,70,54,0.14)]',
+                short ? 'border-rose' : 'border-line',
                 target.disabled ? 'opacity-70' : 'cursor-pointer active:translate-y-[3px] active:shadow-none',
               )}
             >
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink font-display text-white">E</span>
               <span className="font-display text-base">{target.label}</span>
-              {target.energy ? <Chip tone="accent">행동력 {target.energy}</Chip> : null}
+              {/* 행동력이 모자라면 장밋빛으로 미리 알려 줘요(눌러 보기 전에). */}
+              {target.energy ? (
+                <Chip tone={short ? 'rose' : 'accent'}>
+                  행동력 {target.energy}
+                  {short && ' · ⚡부족'}
+                </Chip>
+              ) : null}
               {target.note ? <Chip>{target.note}</Chip> : null}
             </button>
           ) : (
             <div className="rounded-full bg-paper/80 px-3 py-1 text-xs text-ink-soft">
-              {touch ? '왼쪽 아래 동그라미를 밀어 걸어 다녀요' : 'WASD 또는 방향키로 걸어 다녀요 · 가까이 가면 E'}
+              {touch ? '동그라미를 밀거나 가고 싶은 곳을 눌러요' : '누르거나 WASD로 걸어요 · 가까이 가면 E·스페이스'}
             </div>
           )}
         </div>

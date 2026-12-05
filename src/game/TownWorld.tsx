@@ -7,10 +7,11 @@ import { SEASON_LOOK } from '../engine/art/palette'
 import { LabelProjector } from '../engine/scene/labels'
 import { FRONT, spotPoint, Town, TOWN_SPOTS } from '../engine/scene/Town'
 import { seasonOf } from '../engine/sim/economy'
-import { nearestHotspot, type Hotspot } from './cast'
+import type { Hotspot } from './cast'
+import { FounderPops } from './FounderPops'
 import { player, useGame } from './store'
 import { GuideMark } from './Todo'
-import { frozen, TAN, TargetMark, Walker } from './walk'
+import { frozen, TAN, TapToWalk, TargetMark, updateTarget, Walker, WalkMark, type Planner, type Pose } from './walk'
 
 /** 걸어 다닐 수 있는 범위(보도와 찻길) */
 const BOUNDS = { x0: -33.5, x1: 39.5, z0: FRONT + 0.45, z1: 5.9 }
@@ -82,8 +83,18 @@ function townHotspots(): Hotspot[] {
         run = () => api().toast(`${spot.name} 사장님이 손을 흔들어요. “${NEIGHBOR_HELLO[spot.id] ?? '오늘도 힘내요!'}”`, 'info')
         break
     }
-    return { x, z, reach: 1.7, target: { id: 'town:' + spot.id, label: spot.action, pos: [x, 1.9, z], run } }
+    // 건물을 누르면 그 장소로 걸어가도록, 건물(앞면부터 뒤쪽)을 누르는 자리로 잡습니다. 앞 보도는 그냥 걸어가는 자리예요.
+    const pick = { x0: spot.x - spot.w / 2, x1: spot.x + spot.w / 2, z0: FRONT - 4, z1: FRONT, top: 4.5 }
+    return { x, z, reach: 1.7, pick, target: { id: 'town:' + spot.id, label: spot.action, pos: [x, 1.9, z], run } }
   })
+}
+
+/** 마을은 막힌 곳이 거의 없어서, 누른 곳까지 곧장 걸어갑니다(버스에 막히면 옆으로 미끄러져요). */
+const planTown: Planner = (_from, to, spot) => {
+  if (spot) return [{ x: spot.x, z: spot.z }]
+  const x = Math.min(BOUNDS.x1 - 0.3, Math.max(BOUNDS.x0 + 0.3, to.x))
+  const z = Math.min(BOUNDS.z1 - 0.3, Math.max(BOUNDS.z0 + 0.3, to.z))
+  return [{ x, z }]
 }
 
 export function TownWorld({ palette }: { palette: Palette }) {
@@ -91,13 +102,13 @@ export function TownWorld({ palette }: { palette: Palette }) {
   const season = seasonOf(g.turn)
   const look = SEASON_LOOK[season]
   const spots = useMemo(() => townHotspots(), [])
-  const onStep = (pose: { x: number; z: number }) => {
+  const onStep = (pose: Pose) => {
     const s = useGame.getState()
     if (frozen()) {
       if (s.target) s.setTarget(null)
       return
     }
-    s.setTarget(nearestHotspot(spots, pose.x, pose.z)?.target ?? null)
+    updateTarget(spots, pose)
   }
   return (
     <>
@@ -120,9 +131,12 @@ export function TownWorld({ palette }: { palette: Palette }) {
         shadow-bias={-0.0006}
       />
       <Town season={season} palette={palette} shopName={g.companyName} founder={null}>
-        <Walker look={g.founder} pose={player.town} canStand={canStand} onStep={onStep} />
+        <Walker look={g.founder} pose={player.town} canStand={canStand} onStep={onStep} canRun />
+        <TapToWalk map="town" spots={spots} plan={planTown} />
+        <WalkMark y={0.09} />
         <TargetMark />
         <GuideMark spots={spots} map="town" />
+        <FounderPops />
       </Town>
     </>
   )

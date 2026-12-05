@@ -3,9 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Btn, Chip, cx } from '../../components/kit'
 import { anyMove, COLS, findPath, ITEMS, makeBoard, reshuffle, ROWS, type Board, type Pt } from './shisen'
+import { sfx } from '../sfx'
 import type { GameProps } from './util'
 
 const TIME = 90
+/** 남은 시간이 이만큼(25%, 22초) 아래면 시계가 빨개지고 1초마다 똑 소리가 나요. */
+const LOW_SEC = Math.floor(TIME * 0.25)
 /** 힌트 한 번에 줄어드는 시간(초) */
 const HINT_COST = 5
 
@@ -36,6 +39,7 @@ export function ShisenMatch({ onDone }: GameProps) {
       finish(cleared)
       return
     }
+    if (left <= LOW_SEC) sfx('tock')
     const id = window.setTimeout(() => setLeft((n) => n - 1), 1000)
     return () => window.clearTimeout(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -57,17 +61,20 @@ export function ShisenMatch({ onDone }: GameProps) {
   const tap = (i: number) => {
     if (done.current || board[i] < 0 || line) return
     if (sel === null || sel === i) {
+      sfx('tap')
       setSel(sel === i ? null : i)
       return
     }
     const path = board[sel] === board[i] ? findPath(board, pt(sel), pt(i)) : null
     if (!path) {
+      sfx('miss')
       setMiss(i)
       window.setTimeout(() => setMiss(null), 300)
       setSel(board[sel] === board[i] ? sel : i)
       return
     }
     const a = sel
+    sfx('pop')
     setLine(path)
     setHint(null)
     window.setTimeout(() => {
@@ -88,6 +95,7 @@ export function ShisenMatch({ onDone }: GameProps) {
     if (done.current) return
     const m = anyMove(board)
     if (!m) return
+    sfx('tick')
     setHint(m)
     setLeft((n) => Math.max(1, n - HINT_COST))
   }
@@ -99,7 +107,7 @@ export function ShisenMatch({ onDone }: GameProps) {
         <Chip tone="leaf">
           치운 짝 {cleared}/{total}
         </Chip>
-        <Chip tone={left <= 15 ? 'rose' : left <= 40 ? 'accent' : 'cream'}>⏱ {left}초</Chip>
+        <Chip tone={left <= LOW_SEC ? 'rose' : left <= 40 ? 'accent' : 'cream'}>⏱ {left}초</Chip>
         <Btn size="sm" onClick={showHint}>
           💡 힌트 (-{HINT_COST}초)
         </Btn>
@@ -137,7 +145,7 @@ export function ShisenMatch({ onDone }: GameProps) {
                     : 'cursor-pointer bg-paper shadow-[0_3px_0_0_var(--color-line)] active:translate-y-[2px]',
                   v >= 0 && (sel === i ? 'border-accent-deep bg-accent/20 -translate-y-0.5' : 'border-line'),
                   hinted && 'animate-pulse border-leaf-deep bg-leaf/25',
-                  miss === i && 'border-rose bg-rose/15',
+                  miss === i && 'miss-shake border-rose bg-rose/15',
                 )}
               >
                 {v >= 0 && ITEMS[v]}

@@ -2,8 +2,9 @@
 import { useRef, useState } from 'react'
 import { Btn, Chip, cx } from '../../components/kit'
 import { INTERVIEWS } from '../../data'
+import { sfx } from '../sfx'
 import { Box } from '../ui'
-import { shuffle, type GameProps } from './util'
+import { KEY_HINT, shuffle, useGameKeys, useKeyHints, useShake, type GameProps } from './util'
 
 const ASKS = 2
 const ANSWERS = 1
@@ -24,6 +25,8 @@ export function Interview({ onDone, who }: GameProps & { who: { name: string; em
   const [picked, setPicked] = useState<number | null>(null)
   const [score, setScore] = useState(0)
   const scoreRef = useRef(0)
+  const [shaking, shake] = useShake()
+  const hints = useKeyHints()
 
   const { def, order } = rounds[round]
   const max = rounds.length * 2
@@ -32,10 +35,26 @@ export function Interview({ onDone, who }: GameProps & { who: { name: string; em
 
   const pick = (i: number) => {
     if (picked !== null) return
-    scoreRef.current += def.choices[i].score
+    const got = def.choices[i].score
+    scoreRef.current += got
     setScore(scoreRef.current)
     setPicked(i)
+    if (got === 2) sfx('pop')
+    else if (got === 1) sfx('tap')
+    else {
+      sfx('miss')
+      shake()
+    }
   }
+
+  // 숫자 키로도 고를 수 있어요. 고른 뒤에는 Enter로 넘어가요(버튼에 포커스가 가 있어요).
+  useGameKeys((key) => {
+    if (typeof key !== 'number' || picked !== null) return
+    const i = order[key - 1]
+    if (i === undefined) return
+    pick(i)
+    return true
+  })
 
   const next = () => {
     if (round + 1 >= rounds.length) {
@@ -78,8 +97,8 @@ export function Interview({ onDone, who }: GameProps & { who: { name: string; em
       )}
 
       <div className="mb-1 mt-3 text-[11px] font-bold text-ink-soft">{asking ? def.prompt : '뭐라고 답할까요?'}</div>
-      <div className="flex flex-col gap-2">
-        {order.map((i) => {
+      <div className={cx('flex flex-col gap-2', shaking && 'miss-shake')}>
+        {order.map((i, n) => {
           const c = def.choices[i]
           const isPicked = i === picked
           return (
@@ -89,7 +108,8 @@ export function Interview({ onDone, who }: GameProps & { who: { name: string; em
               disabled={picked !== null}
               onClick={() => pick(i)}
               className={cx(
-                'flex items-center gap-2 rounded-2xl border-2 px-4 py-3 text-left font-display text-base transition-transform',
+                'relative flex items-center gap-2 rounded-2xl border-2 px-4 py-3 text-left font-display text-base transition-transform',
+                hints && n < 9 && 'pl-8',
                 picked === null &&
                   'cursor-pointer border-line bg-paper shadow-[0_4px_0_0_var(--color-line)] active:translate-y-[3px] active:shadow-none',
                 picked !== null &&
@@ -98,6 +118,11 @@ export function Interview({ onDone, who }: GameProps & { who: { name: string; em
                 picked !== null && !isPicked && 'border-line bg-paper opacity-50',
               )}
             >
+              {hints && n < 9 && (
+                <kbd aria-hidden="true" className={KEY_HINT}>
+                  {n + 1}
+                </kbd>
+              )}
               <span className="flex-1">{c.text}</span>
               {picked !== null && c.score === 2 && <span>⭐</span>}
             </button>
@@ -115,7 +140,7 @@ export function Interview({ onDone, who }: GameProps & { who: { name: string; em
             <div className="mt-0.5">💡 {choice.why}</div>
           </Box>
           <div className="mt-3 flex justify-end">
-            <Btn tone="primary" onClick={next}>
+            <Btn tone="primary" autoFocus onClick={next}>
               {round + 1 >= rounds.length ? '면접 마치기 ▶' : '다음 ▶'}
             </Btn>
           </div>

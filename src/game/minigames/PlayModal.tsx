@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react'
 import { Btn, Chip, cx } from '../../components/kit'
 import { employeeById } from '../../data'
+import type { Doing } from '../../engine/scene/Character'
 import { careStaff, developMenu, helpServing, interviewApplicant, promote, tidyStorage } from '../../engine/sim/actions'
 import { ENERGY_COST, PROMO_COST } from '../../engine/sim/energy'
 import { GRADES, GRADE_LABEL, gradeOf, rewardText, type PlayKind } from '../../engine/sim/play'
@@ -87,6 +88,17 @@ const COST: Record<PlayKind, number> = {
   interview: 0,
 }
 
+/** 결과를 확인하고 마을로 돌아왔을 때 대표가 보여 주는 동작 시간(ms) */
+const AFTER_MOTION_MS = 1500
+
+/** 결과에 어울리는 대표의 동작. '최고'면 손을 흔들고, 아니면 한 일에 맞춰 움직여요. */
+const motionAfter = (kind: PlayKind, grade: Grade): Doing | null => {
+  if (grade === 'great') return 'wave'
+  if (kind === 'serve') return 'serve'
+  if (kind === 'menu') return 'work'
+  return null
+}
+
 /** vid: 면접이면 방문자 id, 커피 건네기면 직원 uid */
 export function PlayModal({ kind, vid }: { kind: PlayKind; vid?: string }) {
   const visitor = useGame((s) => (vid ? s.g?.visitors.find((v) => v.id === vid) : undefined))
@@ -159,6 +171,21 @@ export function PlayModal({ kind, vid }: { kind: PlayKind; vid?: string }) {
     leave()
   }
 
+  /** 결과를 확인하고 창을 닫아요. 다른 창이 열리지 않고 마을로 바로 돌아가면, 대표가 잠깐 동작을 보여 줘요. */
+  const confirm = () => {
+    leave()
+    const api = useGame.getState()
+    if (!result || api.modal) return
+    const act = motionAfter(kind, result.grade)
+    if (!act) return
+    api.setPlayerAct(act)
+    window.setTimeout(() => {
+      // 그사이 다른 동작(전화 받기 등)으로 바뀌었으면 건드리지 않아요.
+      const now = useGame.getState()
+      if (now.playerAct === act) now.setPlayerAct(null)
+    }, AFTER_MOTION_MS)
+  }
+
   const who = { name: visitor?.name ?? '지원자', emoji: visitor ? ANIMAL_EMOJI[visitor.avatar.animal] : '🙂' }
 
   if (stage === 'intro') {
@@ -195,7 +222,7 @@ export function PlayModal({ kind, vid }: { kind: PlayKind; vid?: string }) {
             : '못해도 손해는 없어요. 도중에 그만두면 행동력도 쓰지 않아요.'}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Btn tone="primary" size="lg" onClick={() => setStage('game')}>
+          <Btn tone="primary" size="lg" autoFocus onClick={() => setStage('game')}>
             ▶ 시작하기
           </Btn>
           {!isInterview && <Chip tone="accent">행동력 {COST[kind]}</Chip>}
@@ -254,7 +281,7 @@ export function PlayModal({ kind, vid }: { kind: PlayKind; vid?: string }) {
             📋 메뉴판에서 바꿔 걸기
           </Btn>
         )}
-        <Btn tone={result.resting ? 'soft' : 'primary'} size="lg" onClick={leave}>
+        <Btn tone={result.resting ? 'soft' : 'primary'} size="lg" autoFocus onClick={confirm}>
           확인
         </Btn>
       </div>

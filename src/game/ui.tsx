@@ -1,11 +1,17 @@
 // 게임 창(모달)들이 함께 쓰는 부품.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Btn, cx, Panel } from '../components/kit'
 import { GLOSSARY } from '../data/glossary'
 
 /** 지금 열린 창들의 '닫기'. Esc는 맨 위 창의 닫기 버튼과 똑같이 동작해요(원래 창으로 돌아가기 등). */
 const closers: (() => void)[] = []
 export const topCloser = (): (() => void) | undefined => closers[closers.length - 1]
+
+/** 글자를 치고 있는 칸인지(그때는 창이 포커스를 빼앗지 않아요) */
+function typingIn(el: Element | null): boolean {
+  const h = el as HTMLElement | null
+  return !!h && (h.tagName === 'INPUT' || h.tagName === 'TEXTAREA' || h.tagName === 'SELECT' || h.isContentEditable)
+}
 
 /** 화면 가운데에 뜨는 창 */
 export function Sheet({
@@ -15,6 +21,7 @@ export function Sheet({
   onClose,
   wide,
   footer,
+  focus = 'primary',
   children,
 }: {
   icon?: string
@@ -23,8 +30,16 @@ export function Sheet({
   onClose?: () => void
   wide?: boolean
   footer?: ReactNode
+  /**
+   * 창이 열릴 때 미리 골라 둘 버튼. Enter만 눌러도 바로 진행돼요.
+   * 'primary'(기본): 아래쪽 → 본문 순서로 첫 번째 주 버튼(tone="primary"), 없으면 닫기 버튼
+   * 'close': 닫기 버튼 · 'none': 고르지 않음
+   */
+  focus?: 'primary' | 'close' | 'none'
   children: ReactNode
 }) {
+  const box = useRef<HTMLDivElement>(null)
+  const foot = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!onClose) return
     closers.push(onClose)
@@ -33,9 +48,26 @@ export function Sheet({
       if (i >= 0) closers.splice(i, 1)
     }
   }, [onClose])
+  // 창이 열리거나 제목이 바뀌면(같은 창의 다음 단계) 주 버튼을 골라 둡니다. 글자 칸을 쓰는 중이면 그대로 둬요.
+  useEffect(() => {
+    if (focus === 'none' || typingIn(document.activeElement)) return
+    const root = box.current
+    if (!root) return
+    const PRIMARY = 'button[data-tone="primary"]:not(:disabled)'
+    const primary = focus === 'primary' ? (foot.current?.querySelector<HTMLElement>(PRIMARY) ?? root.querySelector<HTMLElement>(PRIMARY)) : null
+    const pick = primary ?? root.querySelector<HTMLElement>('button[data-sheet-close]')
+    pick?.focus({ preventScroll: true })
+  }, [title, focus])
   return (
     <div className="absolute inset-0 z-30 flex items-center justify-center bg-ink/30 p-3" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} className={cx('w-full', wide ? 'max-w-3xl' : 'max-w-xl')} onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={box}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={cx('w-full', wide ? 'max-w-3xl' : 'max-w-xl')}
+        onClick={(e) => e.stopPropagation()}
+      >
         <Panel className="pop-in flex max-h-[calc(100dvh-1.5rem)] flex-col p-4">
           <div className="mb-2 flex items-center gap-2">
             {icon && (
@@ -48,13 +80,17 @@ export function Sheet({
               {sub && <div className="text-xs text-ink-soft">{sub}</div>}
             </div>
             {onClose && (
-              <Btn size="sm" className="ml-auto shrink-0" onClick={onClose}>
+              <Btn size="sm" className="ml-auto shrink-0" onClick={onClose} data-sheet-close="">
                 닫기
               </Btn>
             )}
           </div>
           <div className="soft-scroll min-h-0 flex-1 overflow-y-auto pr-1">{children}</div>
-          {footer && <div className="mt-3 flex flex-wrap items-center gap-2">{footer}</div>}
+          {footer && (
+            <div ref={foot} className="mt-3 flex flex-wrap items-center gap-2">
+              {footer}
+            </div>
+          )}
         </Panel>
       </div>
     </div>

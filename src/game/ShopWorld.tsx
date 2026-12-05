@@ -14,11 +14,13 @@ import { Room } from '../engine/scene/Room'
 import { levelOf, seasonOf } from '../engine/sim/economy'
 import { analyzeLayout, entryCell, footprint, occupancy, type Cell } from '../engine/sim/layout'
 import type { GameState, Placed } from '../engine/types'
-import { complaintSpot, nearestHotspot, shopCast, shopHotspots } from './cast'
+import { complaintSpot, distanceTo, shopCast, shopHotspots } from './cast'
+import { FounderPops } from './FounderPops'
+import { cellAt, freeCellsNear, isFree, pathCells, ptOf, straighten, type Pt } from './roam'
 import { ShopCrowd } from './ShopCrowd'
 import { heldPlaced, heldValid, player, previewLayout, useGame, type Held } from './store'
 import { GuideMark } from './Todo'
-import { frozen, TAN, TargetMark, Walker } from './walk'
+import { frozen, TAN, TapToWalk, TargetMark, updateTarget, Walker, WalkMark, type Planner, type Pose } from './walk'
 
 const BODY = 0.2
 /** 이 너비(px)부터는 배치 패널이 왼쪽에, 그보다 좁으면 아래쪽에 붙습니다. EditPanel의 min-[720px]와 같아야 합니다. */
@@ -106,7 +108,7 @@ function Live({ g }: { g: GameState }) {
   const canStand = (x: number, z: number) =>
     open(x - BODY, z - BODY) && open(x + BODY, z - BODY) && open(x - BODY, z + BODY) && open(x + BODY, z + BODY)
 
-  const onStep = (pose: { x: number; z: number }) => {
+  const onStep = (pose: Pose) => {
     const s = useGame.getState()
     if (frozen()) {
       if (s.target) s.setTarget(null)
@@ -125,16 +127,53 @@ function Live({ g }: { g: GameState }) {
         spot.z = b.z
       }
     }
-    s.setTarget(nearestHotspot(spots, pose.x, pose.z)?.target ?? null)
+    updateTarget(spots, pose)
+  }
+
+  /** 누른 곳까지 가구를 돌아가는 길. 대상을 눌렀으면 손이 닿는 빈 칸 중 가장 가까운 칸까지 가요. */
+  const plan: Planner = (from, to, spot) => {
+    const start = cellAt(nav, from.x, from.z)
+    const walk = (cells: Cell[], end?: Pt) => {
+      const pts = cells.map((c) => ptOf(nav, c))
+      if (end) pts.splice(Math.max(0, pts.length - 1), 1, end)
+      return straighten(from, pts, canStand)
+    }
+    if (spot) {
+      let best: Cell[] | null = null
+      for (const c of freeCellsNear(nav, spot.x, spot.z, 16)) {
+        const p = ptOf(nav, c)
+        if (distanceTo(spot, p.x, p.z) > spot.reach - 0.1) continue
+        const path = pathCells(nav, start, c)
+        if (path && (!best || path.length < best.length)) best = path
+      }
+      if (!best) return null
+      // 이미 그 칸에 서 있으면 칸 가운데로만 살짝 옮겨요.
+      return best.length ? walk(best) : [ptOf(nav, start)]
+    }
+    // 바닥을 눌렀으면 그 자리로, 가구 위를 눌렀으면 가장 가까운 빈 칸으로 갑니다.
+    const inside = Math.abs(to.x) < w / 2 && Math.abs(to.z) < h / 2
+    let cell = cellAt(nav, to.x, to.z)
+    const exact = inside && isFree(nav, cell) && canStand(to.x, to.z)
+    if (!inside || !isFree(nav, cell)) {
+      const near = freeCellsNear(nav, to.x, to.z, 1)[0]
+      if (!near) return null
+      cell = near
+    }
+    const path = pathCells(nav, start, cell)
+    if (!path) return null
+    return walk(path.length ? path : [cell], exact ? { x: to.x, z: to.z } : undefined)
   }
 
   return (
     <>
       <ShopCrowd g={g} cast={cast} nav={nav} />
       <Walker look={g.founder} pose={player.shop} canStand={canStand} onStep={onStep} />
+      <TapToWalk map="shop" spots={spots} plan={plan} />
+      <WalkMark />
       <TargetMark />
       <GuideMark spots={spots} map="shop" />
       <ComplaintMark g={g} />
+      <FounderPops />
     </>
   )
 }

@@ -202,6 +202,8 @@ export interface Hotspot {
   rect?: { x0: number; z0: number; x1: number; z1: number }
   reach: number
   target: Target
+  /** 눌러서 고를 때 쓰는 땅 위의 상자와 높이. 없으면 사람·가구 크기로 어림합니다. */
+  pick?: { x0: number; z0: number; x1: number; z1: number; top: number }
 }
 
 export function distanceTo(spot: Hotspot, px: number, pz: number): number {
@@ -309,18 +311,99 @@ export function shopHotspots(g: GameState, cast: Cast): Hotspot[] {
   return list
 }
 
-/** 가장 가까운(손이 닿는) 곳 하나 */
-export function nearestHotspot(spots: Hotspot[], px: number, pz: number): Hotspot | null {
+/** 대상에서 (px, pz)와 가장 가까운 점. 사람은 서 있는 자리, 가구는 사각형 테두리 위의 점이에요. */
+function closestPoint(spot: Hotspot, px: number, pz: number): [number, number] {
+  if (!spot.rect) return [spot.x, spot.z]
+  return [Math.min(spot.rect.x1, Math.max(spot.rect.x0, px)), Math.min(spot.rect.z1, Math.max(spot.rect.z0, pz))]
+}
+
+/** 다른 대상이 이만큼은 더 가까워야 고른 대상을 바꿉니다(이웃한 두 곳 사이에서 표식이 깜빡이지 않게). */
+const KEEP = 0.15
+
+/**
+ * 손이 닿는 곳 중 하나를 고릅니다. 가까울수록, 그리고 바라보는 쪽에 있을수록 먼저 골라요.
+ * facing을 주면 바라보는 방향을, currentId를 주면 지금 고른 대상을 조금 더 붙잡아 둡니다.
+ */
+export function nearestHotspot(
+  spots: Hotspot[],
+  px: number,
+  pz: number,
+  facing?: number,
+  currentId?: string | null,
+): Hotspot | null {
+  const fx = facing === undefined ? 0 : Math.sin(facing)
+  const fz = facing === undefined ? 0 : Math.cos(facing)
   let best: Hotspot | null = null
-  let bestD = Infinity
+  let bestScore = Infinity
+  let current: Hotspot | null = null
+  let currentScore = Infinity
   for (const s of spots) {
     const d = distanceTo(s, px, pz)
     if (d > s.reach) continue
     // 사람은 가구보다 조금 우선합니다(가구 옆에 서 있는 직원을 고르기 쉽게).
-    const score = s.rect ? d : d - 0.35
-    if (score < bestD) {
+    let score = s.rect ? d : d - 0.35
+    if (facing !== undefined) {
+      // 등 뒤의 대상보다 바라보는 쪽의 대상을 고릅니다.
+      let [tx, tz] = closestPoint(s, px, pz)
+      if (Math.hypot(tx - px, tz - pz) < 1e-3) [tx, tz] = [s.x, s.z]
+      const len = Math.hypot(tx - px, tz - pz)
+      if (len > 1e-3) score -= 0.25 * ((fx * (tx - px) + fz * (tz - pz)) / len)
+    }
+    if (currentId && s.target.id === currentId) {
+      current = s
+      currentScore = score
+    }
+    if (score < bestScore) {
       best = s
-      bestD = score
+      bestScore = score
+    }
+  }
+  // 지금 고른 대상이 아직 손 닿는 곳에 있으면, 다른 대상이 확실히 더 가까울 때만 바꿉니다.
+  if (current && bestScore > currentScore - KEEP) return current
+  return best
+}
+
+/**
+ * 화면을 눌렀을 때 그 자리에 보이는 대상. 대상마다 땅 위의 상자(사람은 몸통, 가구는 가구 크기)를
+ * 화면에 비춰 보고, 누른 점을 품은 상자 중 가장 작은 것(가구 앞에 선 사람 등)을 고릅니다.
+ * toScreen은 3D 점을 화면 픽셀로 바꿔 주는 함수예요.
+ */
+export function hotspotAt(
+  spots: Hotspot[],
+  sx: number,
+  sy: number,
+  toScreen: (x: number, y: number, z: number) => [number, number],
+): Hotspot | null {
+  let best: Hotspot | null = null
+  let bestArea = Infinity
+  for (const s of spots) {
+    const box =
+      s.pick ??
+      (s.rect
+        ? { ...s.rect, top: 1.1 }
+        : { x0: s.x - 0.35, z0: s.z - 0.35, x1: s.x + 0.35, z1: s.z + 0.35, top: s.target.pos[1] - 0.15 })
+    let l = Infinity
+    let r = -Infinity
+    let t = Infinity
+    let b = -Infinity
+    for (const x of [box.x0, box.x1]) {
+      for (const z of [box.z0, box.z1]) {
+        for (const y of [0, box.top]) {
+          const [px, py] = toScreen(x, y, z)
+          l = Math.min(l, px)
+          r = Math.max(r, px)
+          t = Math.min(t, py)
+          b = Math.max(b, py)
+        }
+      }
+    }
+    // 손가락은 마우스 끝보다 굵으니 상자를 조금 넉넉히 봅니다.
+    const pad = 6
+    if (sx < l - pad || sx > r + pad || sy < t - pad || sy > b + pad) continue
+    const area = (r - l) * (b - t)
+    if (area < bestArea) {
+      best = s
+      bestArea = area
     }
   }
   return best

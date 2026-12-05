@@ -3,8 +3,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Chip, cx } from '../../components/kit'
 import { menuById, MENUS } from '../../data'
 import type { MenuDef } from '../../engine/types'
+import { sfx } from '../sfx'
 import { useGame } from '../store'
-import { pickOne, shuffle, type GameProps } from './util'
+import { KEY_HINT, pickOne, shuffle, useGameKeys, useKeyHints, useShake, type GameProps } from './util'
+
+/** 남은 시간이 이만큼(25%) 아래로 떨어지면 막대가 빨개지고 시계 소리가 나요. */
+const LOW_TIME = 0.25
 
 /** 손님마다 주문하는 메뉴 수. 뒤로 갈수록 많아져요. */
 const ORDER_SIZES = [1, 1, 2, 2, 3, 3]
@@ -35,6 +39,10 @@ export function ServeRush({ onDone }: GameProps) {
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [score, setScore] = useState(0)
   const scoreRef = useRef(0)
+  /** 손님이 곧 돌아가려고 하는지(남은 시간 25% 아래) */
+  const [low, setLow] = useState(false)
+  const [shaking, shake] = useShake()
+  const hints = useKeyHints()
 
   const cur = setup.rounds[round]
   const limit = 3200 + cur.order.length * 1500
@@ -43,16 +51,32 @@ export function ServeRush({ onDone }: GameProps) {
     if (result === 'ok') {
       scoreRef.current += 1
       setScore(scoreRef.current)
+      sfx('pop')
+    } else {
+      sfx('miss')
+      shake()
     }
     setFeedback(result)
   }
 
-  // 시간이 다 되면 손님이 돌아갑니다.
+  // 시간이 다 되면 손님이 돌아갑니다. 그 전에 시간이 얼마 안 남으면 알려 줘요.
   useEffect(() => {
     if (feedback) return
+    const warn = window.setTimeout(() => setLow(true), limit * (1 - LOW_TIME))
     const t = window.setTimeout(() => finish('late'), limit)
-    return () => window.clearTimeout(t)
+    return () => {
+      window.clearTimeout(warn)
+      window.clearTimeout(t)
+    }
   }, [round, feedback, limit])
+
+  // 시간이 얼마 안 남았으면 1초마다 똑, 똑.
+  useEffect(() => {
+    if (!low || feedback) return
+    sfx('tock')
+    const id = window.setInterval(() => sfx('tock'), 1000)
+    return () => window.clearInterval(id)
+  }, [low, feedback])
 
   // 결과를 잠깐 보여 준 뒤 다음 손님으로 넘어갑니다.
   useEffect(() => {
@@ -63,6 +87,7 @@ export function ServeRush({ onDone }: GameProps) {
         return
       }
       setTray([])
+      setLow(false)
       setFeedback(null)
       setRound(round + 1)
     }, 950)
@@ -80,7 +105,17 @@ export function ServeRush({ onDone }: GameProps) {
     }
     setTray(next)
     if (next.length === cur.order.length) finish('ok')
+    else sfx('tap')
   }
+
+  // 숫자 키 1-6으로 진열대의 메뉴를 담아요.
+  useGameKeys((key) => {
+    if (typeof key !== 'number' || feedback) return
+    const item = setup.shelf[key - 1]
+    if (!item) return
+    put(item)
+    return true
+  })
 
   return (
     <div>
@@ -94,7 +129,7 @@ export function ServeRush({ onDone }: GameProps) {
       <div className="h-3 overflow-hidden rounded-full border-2 border-line bg-cream">
         <div
           key={round}
-          className="drain h-full rounded-full bg-sun"
+          className={cx('drain h-full rounded-full transition-colors duration-300', low ? 'bg-rose' : 'bg-sun')}
           style={{ animationDuration: `${limit}ms`, animationPlayState: feedback ? 'paused' : 'running' }}
         />
       </div>
@@ -103,7 +138,7 @@ export function ServeRush({ onDone }: GameProps) {
         <div key={round} className="pop-in text-5xl leading-none">
           {cur.guest}
         </div>
-        <div className="min-h-[64px] flex-1 rounded-2xl border-2 border-line bg-paper p-3">
+        <div className={cx('min-h-[64px] flex-1 rounded-2xl border-2 border-line bg-paper p-3', shaking && 'miss-shake')}>
           {feedback ? (
             <div className={cx('font-display text-lg', feedback === 'ok' ? 'text-leaf-deep' : 'text-rose')}>{FEEDBACK_TEXT[feedback]}</div>
           ) : (
@@ -119,7 +154,9 @@ export function ServeRush({ onDone }: GameProps) {
         </div>
       </div>
 
-      <div className="mt-3 flex items-center gap-2 rounded-2xl border-2 border-dashed border-line bg-cream/60 p-2">
+      <div
+        className={cx('mt-3 flex items-center gap-2 rounded-2xl border-2 border-dashed border-line bg-cream/60 p-2', shaking && 'miss-shake')}
+      >
         <span className="pl-1 text-xs font-bold text-ink-soft">쟁반</span>
         {cur.order.map((_, i) => (
           <span key={i} className="flex h-11 w-11 items-center justify-center rounded-xl border-2 border-line bg-paper text-2xl">
@@ -129,14 +166,19 @@ export function ServeRush({ onDone }: GameProps) {
       </div>
 
       <div className="mt-3 grid grid-cols-3 gap-2">
-        {setup.shelf.map((m) => (
+        {setup.shelf.map((m, i) => (
           <button
             key={m.id}
             type="button"
             disabled={!!feedback}
             onClick={() => put(m)}
-            className="flex cursor-pointer flex-col items-center gap-1 rounded-2xl border-2 border-line bg-paper px-2 py-3 shadow-[0_4px_0_0_var(--color-line)] transition-transform active:translate-y-[3px] active:shadow-none disabled:opacity-60"
+            className="relative flex cursor-pointer flex-col items-center gap-1 rounded-2xl border-2 border-line bg-paper px-2 py-3 shadow-[0_4px_0_0_var(--color-line)] transition-transform active:translate-y-[3px] active:shadow-none disabled:opacity-60"
           >
+            {hints && (
+              <kbd aria-hidden="true" className={KEY_HINT}>
+                {i + 1}
+              </kbd>
+            )}
             <span className="text-3xl leading-none">{m.emoji}</span>
             <span className="font-display text-sm leading-tight">{m.name}</span>
           </button>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeBody, NPC_R, PLAYER_R, walkStep, type Body } from '../engine/scene/crowd'
-import { asideCell, busyCells, cellAt, makeMover, pathCells, ptOf, startRoute, stepMover, turnBack, type Nav } from './roam'
+import { asideCell, busyCells, cellAt, makeMover, pathCells, ptOf, startRoute, stepMover, straighten, turnBack, type Nav } from './roam'
 
 /** '#' = 가구, '.' = 빈 칸으로 그린 지도 */
 function nav(rows: string[]): Nav {
@@ -136,5 +136,24 @@ describe('비켜서기', () => {
     const busy = busyCells(hall, [other])
     expect(asideCell(hall, { x: 2, y: 0 }, ptOf(hall, { x: 1, y: 0 }), busy)).toBeNull()
     expect(cellAt(hall, other.x, other.z)).toEqual({ x: 3, y: 0 })
+  })
+})
+
+describe('길 펴기', () => {
+  it('곧장 갈 수 있으면 꺾이는 곳만 남기고, 가구는 돌아간다', () => {
+    const room = nav(['.....', '.###.', '.....'])
+    const clear = (x: number, z: number) => {
+      const c = cellAt(room, x, z)
+      return Math.abs(x) <= 2.5 && Math.abs(z) <= 1.5 && room.occ[c.y * room.w + c.x] === -1
+    }
+    const from = ptOf(room, { x: 0, y: 0 })
+    const cells = pathCells(room, { x: 0, y: 0 }, { x: 4, y: 0 })!
+    // 같은 줄은 한 번에 갑니다.
+    expect(straighten(from, cells.map((c) => ptOf(room, c)), clear)).toEqual([ptOf(room, { x: 4, y: 0 })])
+    // 가구 너머로는 가로지르지 않습니다.
+    const around = pathCells(room, { x: 0, y: 0 }, { x: 2, y: 2 })!.map((c) => ptOf(room, c))
+    const bent = straighten(from, around, clear)
+    expect(bent.length).toBeGreaterThan(1)
+    expect(bent.at(-1)).toEqual(ptOf(room, { x: 2, y: 2 }))
   })
 })

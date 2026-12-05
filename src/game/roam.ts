@@ -135,6 +135,38 @@ export function asideCell(nav: Nav, at: Cell, from: Pt, busy: Set<number>): Cell
   return best
 }
 
+/**
+ * 칸 중심을 하나하나 밟으면 지그재그로 걷게 되니, 곧장 갈 수 있는 칸은 건너뛰어 꺾이는 곳만 남깁니다.
+ * clear(x, z)는 그 자리에 설 수 있는지예요. 선분 위를 촘촘히 짚어 보며 확인해요.
+ */
+export function straighten(from: Pt, pts: Pt[], clear: (x: number, z: number) => boolean): Pt[] {
+  const open = (a: Pt, b: Pt) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.1))
+    for (let i = 1; i <= n; i++) {
+      const t = i / n
+      if (!clear(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)) return false
+    }
+    return true
+  }
+  const out: Pt[] = []
+  let at = from
+  let i = 0
+  while (i < pts.length) {
+    // 지금 자리에서 곧장 갈 수 있는 가장 먼 점을 찾습니다.
+    let far = i
+    for (let j = pts.length - 1; j > i; j--) {
+      if (open(at, pts[j])) {
+        far = j
+        break
+      }
+    }
+    out.push(pts[far])
+    at = pts[far]
+    i = far + 1
+  }
+  return out
+}
+
 // ───────── 걷기 ─────────
 
 export interface Mover {

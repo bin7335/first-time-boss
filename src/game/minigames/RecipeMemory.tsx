@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Chip, cx } from '../../components/kit'
 import { INGREDIENTS } from '../../data'
 import type { IngredientDef } from '../../engine/types'
-import { pickOne, type GameProps } from './util'
+import { sfx } from '../sfx'
+import { KEY_HINT, pickOne, useGameKeys, useKeyHints, useShake, type GameProps } from './util'
 
 /** 도전마다 외울 재료 수 */
 const LENGTHS = [3, 4, 5]
@@ -21,8 +22,15 @@ export function RecipeMemory({ onDone }: GameProps) {
   const [picked, setPicked] = useState<IngredientDef[]>([])
   const [score, setScore] = useState(0)
   const scoreRef = useRef(0)
+  const [shaking, shake] = useShake()
+  const hints = useKeyHints()
 
   const recipe = recipes[round]
+
+  // 재료가 하나 나올 때마다 작게 틱 소리를 내요.
+  useEffect(() => {
+    if (phase === 'show' && tick % 2 === 0 && tick < recipe.length * 2) sfx('tick')
+  }, [phase, tick, recipe.length])
 
   useEffect(() => {
     if (phase !== 'show') return
@@ -54,15 +62,29 @@ export function RecipeMemory({ onDone }: GameProps) {
     const next = [...picked, item]
     setPicked(next)
     if (recipe[next.length - 1].id !== item.id) {
+      sfx('miss')
+      shake()
       setPhase('bad')
       return
     }
     if (next.length === recipe.length) {
       scoreRef.current += 1
       setScore(scoreRef.current)
+      sfx('pop')
       setPhase('ok')
+      return
     }
+    sfx('tap')
   }
+
+  // 숫자 키 1-6으로 재료를 눌러요.
+  useGameKeys((key) => {
+    if (typeof key !== 'number' || phase !== 'input') return
+    const item = INGREDIENTS[key - 1]
+    if (!item) return
+    tap(item)
+    return true
+  })
 
   const showing = phase === 'show' && tick % 2 === 0 ? recipe[tick / 2] : null
   const nth = Math.min(recipe.length, Math.floor(tick / 2) + 1)
@@ -96,7 +118,7 @@ export function RecipeMemory({ onDone }: GameProps) {
         )}
       </div>
 
-      <div className="mt-3 flex items-center justify-center gap-1.5">
+      <div className={cx('mt-3 flex items-center justify-center gap-1.5', shaking && 'miss-shake')}>
         {recipe.map((r, i) => (
           <span
             key={i}
@@ -111,14 +133,19 @@ export function RecipeMemory({ onDone }: GameProps) {
       </div>
 
       <div className="mt-3 grid grid-cols-3 gap-2">
-        {INGREDIENTS.map((item) => (
+        {INGREDIENTS.map((item, i) => (
           <button
             key={item.id}
             type="button"
             disabled={phase !== 'input'}
             onClick={() => tap(item)}
-            className="flex cursor-pointer flex-col items-center gap-1 rounded-2xl border-2 border-line bg-paper px-2 py-3 shadow-[0_4px_0_0_var(--color-line)] transition-transform active:translate-y-[3px] active:shadow-none disabled:cursor-default disabled:opacity-50"
+            className="relative flex cursor-pointer flex-col items-center gap-1 rounded-2xl border-2 border-line bg-paper px-2 py-3 shadow-[0_4px_0_0_var(--color-line)] transition-transform active:translate-y-[3px] active:shadow-none disabled:cursor-default disabled:opacity-50"
           >
+            {hints && i < 9 && (
+              <kbd aria-hidden="true" className={KEY_HINT}>
+                {i + 1}
+              </kbd>
+            )}
             <span className="text-3xl leading-none">{item.emoji}</span>
             <span className="font-display text-sm leading-tight">{item.name}</span>
           </button>

@@ -1,7 +1,8 @@
 // 추출 타이밍 맞추기: 좌우로 움직이는 바늘이 초록 칸에 왔을 때 멈춥니다.
 import { useEffect, useRef, useState } from 'react'
 import { Btn, Chip, cx } from '../../components/kit'
-import type { GameProps } from './util'
+import { sfx } from '../sfx'
+import { KEY_CAP, useGameKeys, useKeyHints, useShake, type GameProps } from './util'
 
 /** 도전마다 바늘이 한 번 왕복하는 시간(초). 뒤로 갈수록 빨라져요. */
 const PERIODS = [1.7, 1.3, 1.05]
@@ -30,6 +31,8 @@ export function BrewTiming({ onDone }: GameProps) {
   const needle = useRef<HTMLDivElement>(null)
   const started = useRef(0)
   const pos = useRef(0)
+  const [shaking, shake] = useShake()
+  const hints = useKeyHints()
 
   useEffect(() => {
     if (got !== null) return
@@ -64,7 +67,20 @@ export function BrewTiming({ onDone }: GameProps) {
     scoreRef.current += pts
     setScore(scoreRef.current)
     setGot(pts)
+    if (pts === 2) sfx('pop')
+    else if (pts === 1) sfx('tap')
+    else {
+      sfx('miss')
+      shake()
+    }
   }
+
+  // 스페이스 키로도 멈출 수 있어요.
+  useGameKeys((key) => {
+    if (key !== 'space') return
+    stop()
+    return true
+  })
 
   const zone = zones[round]
   return (
@@ -80,7 +96,7 @@ export function BrewTiming({ onDone }: GameProps) {
 
       <div className="rounded-2xl border-2 border-line bg-paper p-4">
         <div className="mb-3 text-center text-5xl leading-none">☕</div>
-        <div className="relative h-9 rounded-full border-2 border-line bg-cream">
+        <div className={cx('relative h-9 rounded-full border-2 border-line bg-cream', shaking && 'miss-shake')}>
           <div className="absolute inset-y-0 rounded-full bg-sun/70" style={{ left: `${(zone - OKAY) * 100}%`, width: `${OKAY * 200}%` }} />
           <div className="absolute inset-y-0 rounded-full bg-leaf" style={{ left: `${(zone - SWEET) * 100}%`, width: `${SWEET * 200}%` }} />
           <div ref={needle} className="absolute -inset-y-1.5 w-0" style={{ left: '0%' }}>
@@ -95,6 +111,11 @@ export function BrewTiming({ onDone }: GameProps) {
       <div className="mt-3 flex justify-center">
         <Btn tone="primary" size="lg" disabled={got !== null} onClick={stop}>
           ✋ 멈춰!
+          {hints && (
+            <kbd aria-hidden="true" className={cx(KEY_CAP, 'ml-1')}>
+              Space
+            </kbd>
+          )}
         </Btn>
       </div>
     </div>

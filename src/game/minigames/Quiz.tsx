@@ -2,8 +2,9 @@
 import { useRef, useState } from 'react'
 import { Btn, Chip, cx } from '../../components/kit'
 import { QUIZZES } from '../../data'
+import { sfx } from '../sfx'
 import { Box } from '../ui'
-import { shuffle, type GameProps } from './util'
+import { KEY_HINT, shuffle, useGameKeys, useKeyHints, useShake, type GameProps } from './util'
 
 const ROUNDS = 3
 
@@ -19,6 +20,8 @@ export function Quiz({ onDone }: GameProps) {
   const [picked, setPicked] = useState<number | null>(null)
   const [score, setScore] = useState(0)
   const scoreRef = useRef(0)
+  const [shaking, shake] = useShake()
+  const hints = useKeyHints()
 
   const { quiz, order } = rounds[round]
   const right = picked === quiz.answer
@@ -28,9 +31,22 @@ export function Quiz({ onDone }: GameProps) {
     if (i === quiz.answer) {
       scoreRef.current += 1
       setScore(scoreRef.current)
+      sfx('pop')
+    } else {
+      sfx('miss')
+      shake()
     }
     setPicked(i)
   }
+
+  // 숫자 키 1-4로 보기를 골라요. 고른 뒤에는 Enter로 다음 문제로 넘어가요(버튼에 포커스가 가 있어요).
+  useGameKeys((key) => {
+    if (typeof key !== 'number' || picked !== null) return
+    const i = order[key - 1]
+    if (i === undefined) return
+    pick(i)
+    return true
+  })
 
   const next = () => {
     if (round + 1 >= rounds.length) {
@@ -55,8 +71,8 @@ export function Quiz({ onDone }: GameProps) {
         {quiz.q}
       </div>
 
-      <div className="mt-3 flex flex-col gap-2">
-        {order.map((i) => {
+      <div className={cx('mt-3 flex flex-col gap-2', shaking && 'miss-shake')}>
+        {order.map((i, n) => {
           const isAnswer = i === quiz.answer
           const isPicked = i === picked
           return (
@@ -66,7 +82,8 @@ export function Quiz({ onDone }: GameProps) {
               disabled={picked !== null}
               onClick={() => pick(i)}
               className={cx(
-                'flex items-center gap-2 rounded-2xl border-2 px-4 py-3 text-left font-display text-base transition-transform',
+                'relative flex items-center gap-2 rounded-2xl border-2 px-4 py-3 text-left font-display text-base transition-transform',
+                hints && 'pl-8',
                 picked === null &&
                   'cursor-pointer border-line bg-paper shadow-[0_4px_0_0_var(--color-line)] active:translate-y-[3px] active:shadow-none',
                 picked !== null && isAnswer && 'border-leaf-deep bg-leaf/25',
@@ -74,6 +91,11 @@ export function Quiz({ onDone }: GameProps) {
                 picked !== null && !isAnswer && !isPicked && 'border-line bg-paper opacity-50',
               )}
             >
+              {hints && (
+                <kbd aria-hidden="true" className={KEY_HINT}>
+                  {n + 1}
+                </kbd>
+              )}
               <span className="flex-1">{quiz.choices[i]}</span>
               {picked !== null && isAnswer && <span>⭕</span>}
               {picked !== null && isPicked && !isAnswer && <span>❌</span>}
@@ -91,7 +113,7 @@ export function Quiz({ onDone }: GameProps) {
             <div className="mt-0.5">💡 {quiz.why}</div>
           </Box>
           <div className="mt-3 flex justify-end">
-            <Btn tone="primary" onClick={next}>
+            <Btn tone="primary" autoFocus onClick={next}>
               {round + 1 >= rounds.length ? '결과 보기 ▶' : '다음 문제 ▶'}
             </Btn>
           </div>

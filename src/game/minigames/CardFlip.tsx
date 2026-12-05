@@ -3,7 +3,8 @@
 // 이미 본 카드를 다시 틀리면 '실수'로 세고, 실수가 적을수록 점수가 높아요. 처음 보는 카드끼리 틀린 건 실수가 아니에요.
 import { useEffect, useRef, useState } from 'react'
 import { Chip, cx } from '../../components/kit'
-import { shuffle, type GameProps } from './util'
+import { sfx } from '../sfx'
+import { shuffle, useShake, type GameProps } from './util'
 
 const SNACKS = ['🍪', '🧁', '🍩', '🥐', '🍓', '🍫']
 const MAX_SCORE = 10
@@ -24,6 +25,7 @@ export function CardFlip({ onDone }: GameProps) {
   const timers = useRef<number[]>([])
   /** 미리보기 남은 초. 0이면 게임 시작 */
   const [preview, setPreview] = useState(PREVIEW_SEC)
+  const [shaking, shake] = useShake()
 
   useEffect(() => {
     if (preview <= 0) return
@@ -43,12 +45,14 @@ export function CardFlip({ onDone }: GameProps) {
   const flip = (i: number) => {
     if (preview > 0 || open.length >= 2 || open.includes(i) || matched.has(i)) return
     if (open.length === 0) {
+      sfx('tap')
       setOpen([i])
       return
     }
     const first = open[0]
     setOpen([first, i])
     if (cards[first] === cards[i]) {
+      sfx('pop')
       const next = new Set(matched)
       next.add(first)
       next.add(i)
@@ -60,10 +64,13 @@ export function CardFlip({ onDone }: GameProps) {
       return
     }
     // 둘 중 하나라도 이미 본 카드였다면, 기억했으면 피할 수 있었던 실수예요.
+    // 실수일 때만 '뚝' 소리와 흔들림을 주고, 처음 보는 카드끼리 틀린 건 그냥 톡 넘어가요.
     if (seen.current.has(first) || seen.current.has(i)) {
       mistakeRef.current += 1
       setMistakes(mistakeRef.current)
-    }
+      sfx('miss')
+      shake()
+    } else sfx('tap')
     seen.current.add(first)
     seen.current.add(i)
     setWrong(true)
@@ -98,7 +105,11 @@ export function CardFlip({ onDone }: GameProps) {
               aria-label={up ? emoji : '뒤집힌 카드'}
               disabled={up}
               onClick={() => flip(i)}
-              className={cx('aspect-[4/5] [perspective:600px]', !up && 'cursor-pointer active:translate-y-[2px]')}
+              className={cx(
+                'aspect-[4/5] [perspective:600px]',
+                !up && 'cursor-pointer active:translate-y-[2px]',
+                shaking && wrong && open.includes(i) && 'miss-shake',
+              )}
             >
               <div
                 className={cx(

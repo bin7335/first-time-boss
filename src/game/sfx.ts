@@ -1,5 +1,22 @@
 // 효과음. 음원 파일 없이 브라우저가 짧은 음을 직접 만들어 냅니다.
-export type SfxName = 'open' | 'good' | 'bad' | 'coin' | 'place' | 'door' | 'profit' | 'loss' | 'great' | 'ring' | 'chat'
+export type SfxName =
+  | 'open'
+  | 'good'
+  | 'bad'
+  | 'coin'
+  | 'place'
+  | 'door'
+  | 'profit'
+  | 'loss'
+  | 'great'
+  | 'ring'
+  | 'chat'
+  | 'tap'
+  | 'pop'
+  | 'miss'
+  | 'tick'
+  | 'step'
+  | 'tock'
 
 type Wave = 'sine' | 'triangle' | 'square'
 /** [주파수(Hz), 시작(초), 길이(초), 파형, 크기] */
@@ -60,7 +77,28 @@ const SOUNDS: Record<SfxName, Note[]> = {
     [1175, 0.16, 0.08, 'triangle'],
     [1568, 0.24, 0.28, 'triangle'],
   ],
+  /** 버튼·칸을 누를 때: 톡 */
+  tap: [[1100, 0, 0.035, 'triangle', 0.3]],
+  /** 맞혔을 때·짝을 치웠을 때: 뽁 하고 올라가요 */
+  pop: [
+    [784, 0, 0.05, 'sine', 0.6],
+    [1175, 0.04, 0.1, 'sine', 0.6],
+  ],
+  /** 틀렸을 때: 부드럽게 뚝 떨어져요 */
+  miss: [
+    [247, 0, 0.08, 'triangle', 0.7],
+    [185, 0.07, 0.15, 'triangle', 0.7],
+  ],
+  /** 작은 화면 신호: 틱 */
+  tick: [[1568, 0, 0.02, 'sine', 0.25]],
+  /** 발소리: 아주 작게 툭(실제 크기 0.05쯤) */
+  step: [[140, 0, 0.05, 'sine', 0.3]],
+  /** 시간이 얼마 안 남았을 때 시계 소리: 똑 */
+  tock: [[740, 0, 0.045, 'triangle', 0.4]],
 }
+
+/** 같은 소리도 매번 높낮이를 ±4% 안에서 살짝 바꿔, 덜 단조롭게 들리게 해요. */
+const PITCH_JITTER = 0.04
 
 const KEY = 'first-time-boss/sound'
 const VOLUME = 0.16
@@ -95,11 +133,13 @@ export function sfx(name: SfxName): void {
     ctx ??= new AudioContext()
     if (ctx.state === 'suspended') void ctx.resume()
     const now = ctx.currentTime
+    // 한 번 울릴 때 모든 음을 같은 비율로 바꿔야 화음이 어긋나지 않아요. 크기는 그대로예요.
+    const pitch = 1 + (Math.random() * 2 - 1) * PITCH_JITTER
     for (const [freq, at, dur, wave = 'triangle', level = 1] of SOUNDS[name]) {
       const osc = ctx.createOscillator()
       const gain = ctx.createGain()
       osc.type = wave
-      osc.frequency.value = freq
+      osc.frequency.value = freq * pitch
       const peak = VOLUME * level
       gain.gain.setValueAtTime(0.0001, now + at)
       gain.gain.exponentialRampToValueAtTime(peak, now + at + 0.012)

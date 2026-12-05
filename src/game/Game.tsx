@@ -54,7 +54,9 @@ export function Game() {
         className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[#fdf3e2] transition-opacity duration-200"
         style={{ opacity: fade ? 1 : 0 }}
       >
-        <span className="font-display text-xl text-ink-soft">{fade === 'town' ? '🚪 마을로 나가는 중…' : fade === 'shop' ? '🚪 가게로 들어가는 중…' : ''}</span>
+        <span className="font-display text-xl text-ink-soft">
+          {fade === 'town' ? '🚪 마을로 나가는 중…' : fade === 'shop' ? '🚪 가게로 들어가는 중…' : fade === 'closing' ? '🌙 가게 문을 닫는 중…' : ''}
+        </span>
       </div>
       <Overlays />
     </div>

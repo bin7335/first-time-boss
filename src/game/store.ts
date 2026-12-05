@@ -4,6 +4,7 @@ import { create } from 'zustand'
 import { localSave, type SaveData } from '../adapters/storage'
 import { badgeById, furnitureById } from '../data'
 import { cellToWorld, worldToCell } from '../engine/scene/coords'
+import { crowd } from '../engine/scene/crowd'
 import { FRONT } from '../engine/scene/Town'
 import * as rules from '../engine/sim/actions'
 import type { NewGameOptions, Result } from '../engine/sim/actions'
@@ -63,10 +64,60 @@ export interface Toast {
   tone: 'good' | 'bad' | 'info'
 }
 
+/** 대표가 한 행동으로 바뀐 수치. 머리 위로 떠오르는 숫자와 HUD 반짝임이 이걸 보고 움직여요. */
+export interface Pulse {
+  /** 행동마다 하나씩 늘어나는 번호 */
+  seq: number
+  cash: number
+  trust: number
+  energy: number
+  awareness: number
+}
+
+let pulseSeq = 0
+/** 한 행동 전후를 비교해요. 가게를 둘러보는 중(explore)에 한 행동만 세고, 결산·새 달 시작 같은 변화는 빼요. */
+function diffPulse(a: GameState, b: GameState): Pulse | null {
+  if (a.phase !== 'explore' || b.phase !== 'explore' || a.turn !== b.turn) return null
+  const d = {
+    cash: Math.round(b.cash - a.cash),
+    // 신뢰도·인지도는 화면에 반올림해 보이므로, 보이는 숫자 차이로 셉니다.
+    trust: Math.round(b.trust) - Math.round(a.trust),
+    energy: Math.round(b.energy - a.energy),
+    awareness: Math.round(b.awareness) - Math.round(a.awareness),
+  }
+  if (!d.cash && !d.trust && !d.energy && !d.awareness) return null
+  return { seq: ++pulseSeq, ...d }
+}
+
 /** 플레이어 위치는 매 프레임 바뀌므로 저장소 밖에 둡니다(화면 다시 그리기를 일으키지 않도록). */
 export const player = {
   shop: { x: 0, z: 0, facing: Math.PI },
   town: { x: 0, z: FRONT + 1.5, facing: 0 },
+}
+
+/**
+ * 대표가 저절로 하는 움직임. 바닥을 눌러 걸어가는 길과, 말을 걸 때 돌아볼 방향이에요.
+ * player처럼 매 프레임 바뀌는 값이라 저장소 밖에 둡니다. 키보드·조이스틱을 쓰면 걷던 길은 바로 지워져요.
+ */
+export const steer = {
+  /** 앞으로 밟아 갈 점들(마지막이 도착점) */
+  route: [] as { x: number; z: number }[],
+  /** 바닥에 표시할 도착점. 다 걸었으면 null */
+  goal: null as { x: number; z: number } | null,
+  /** 눌러서 고른 대상 id. 손이 닿으면 그 대상에 바로 말을 겁니다. */
+  spot: null as string | null,
+  /** 서서 돌아볼 방향(라디안). 다 돌았으면 null */
+  face: null as number | null,
+  /** 마을에서 먼 곳을 누르면 뛰어갑니다. */
+  run: false,
+}
+
+/** 걸어가던 길을 지웁니다(돌아보는 방향은 그대로 둬요). */
+export function stopSteer() {
+  steer.route = []
+  steer.goal = null
+  steer.spot = null
+  steer.run = false
 }
 
 function spawnInShop(g: GameState) {
@@ -111,7 +162,8 @@ interface Store {
   /** 이어하기용 저장 데이터(시작 화면 표시용) */
   saved: SaveData | null
   map: MapId
-  fade: MapId | null
+  /** 화면을 잠깐 덮는 막. 장소를 옮길 때는 가는 곳, 달을 마감할 때는 'closing'이에요. */
+  fade: MapId | 'closing' | null
   modal: Modal | null
   target: Target | null
   edit: { held: Held | null } | null
@@ -124,6 +176,8 @@ interface Store {
   playerAct: Doing | null
   /** 업무 알림 카드를 펼쳐 둔 업무 uid(메신저·컴플레인) */
   inboxOpen: string | null
+  /** 가장 최근 행동으로 바뀐 수치(떠오르는 숫자·HUD 반짝임용). 없으면 null */
+  pulse: Pulse | null
 
   toast(text: string, tone?: Toast['tone']): void
   startNew(opts: NewGameOptions): void
@@ -198,6 +252,7 @@ export const useGame = create<Store>((set, get) => {
     toasts: [],
     playerAct: null,
     inboxOpen: null,
+    pulse: null,
 
     toast(text, tone = 'info') {
       const id = ++toastSeq
@@ -253,7 +308,9 @@ export const useGame = create<Store>((set, get) => {
         get().toast(result.reason, 'bad')
         return result
       }
-      set({ g })
+      // 바뀐 수치를 같은 순간에 함께 넣어야 HUD가 '행동 때문에 바뀐 값'으로 알아보고 굴려요.
+      const pulse = diffPulse(cur, g)
+      set(pulse ? { g, pulse } : { g })
       persist()
       if (result.message && !quiet) get().toast(result.message, 'good')
       announceBadges(before, g)
@@ -264,10 +321,14 @@ export const useGame = create<Store>((set, get) => {
       const cur = get().g
       if (!cur || cur.phase !== 'explore') return
       const g = clone(cur)
+      // 결산 계산과 저장은 지금 바로 딱 한 번 해요. 아래 막은 보여 주기만 하는 연출이라 규칙과 상관없어요.
       const report = rules.settle(g)
-      sfx(report.profit >= 0 ? 'profit' : 'loss')
-      set({ g, report, modal: null, edit: null, target: null })
+      set({ g, report, modal: null, edit: null, target: null, fade: 'closing' })
       persist()
+      // 0.6초 동안 '가게 문을 닫는 중' 막을 보여 준 뒤 걷어요. 흑자·적자 소리는 보고서에서 이익이 나타날 때 울려요.
+      setTimeout(() => {
+        if (get().fade === 'closing') set({ fade: null })
+      }, 600)
     },
 
     nextMonth() {
@@ -349,9 +410,21 @@ export const useGame = create<Store>((set, get) => {
       set({ todoOpen: open })
     },
     interact() {
-      const { target, modal, edit, fade, g } = get()
+      const { target, modal, edit, fade, g, map } = get()
       if (!target || modal || edit || fade || g?.phase !== 'explore' || g.announce) return
-      if (target.disabled) return
+      // 말을 거는 쪽으로 몸을 돌립니다. 걸어 다니는 사람은 지금 서 있는 자리를 봐요.
+      const me = player[map]
+      const body = crowd.tracked.get(target.id)
+      const tx = body?.x ?? target.pos[0]
+      const tz = body?.z ?? target.pos[2]
+      if (Math.hypot(tx - me.x, tz - me.z) > 0.05) steer.face = Math.atan2(tx - me.x, tz - me.z)
+      if (target.disabled) {
+        // 지금은 할 수 없는 일이면 이유를 짧게 알려 줘요. 같은 알림이 떠 있으면 소리만 냅니다.
+        const text = target.label || '지금은 할 수 없어요.'
+        if (get().toasts.some((t) => t.text === text)) sfx('bad')
+        else get().toast(text, 'bad')
+        return
+      }
       target.run()
     },
 
