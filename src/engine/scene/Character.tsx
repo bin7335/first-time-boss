@@ -568,8 +568,8 @@ export function Character({
     } else if (act === 'phone') {
       // 전화 받기: 오른손으로 휴대폰을 귀에 대고, 고개를 살짝 기울여 끄덕이며 듣습니다.
       const up = Math.min(1, a.since / 0.3)
-      want.armRx = -0.3 - up * 1.9
-      want.armRz = ARM_OUT - up * 0.95
+      want.armRx = -0.9 * up
+      want.armRz = ARM_OUT + up * 1.85
       want.armLx = -0.25 + Math.sin(t * 1.6) * 0.12 * still
       want.headZ = -0.16 * up
       want.headY = 0
@@ -577,18 +577,19 @@ export function Character({
     } else if (act === 'text') {
       // 휴대폰 보기: 두 손으로 가슴 앞에 들고 내려다보며 엄지로 톡톡 누릅니다.
       const tap = Math.abs(Math.sin(t * 11)) * still
-      want.armLx = -1.25
-      want.armRx = -1.3 - tap * 0.08
-      want.armLz = -0.45
-      want.armRz = 0.45
-      want.headX = 0.22
+      want.armLx = -1.2
+      want.armRx = -1.25 - tap * 0.08
+      want.armLz = 0.18
+      want.armRz = -0.18
+      want.headX = 0.3
       want.headY = 0
       want.lean = 0.05 + 0.07 * w
     } else if (act === 'bow') {
       // 사과: 두 손을 모으고 허리를 숙였다가 천천히 일어납니다.
       const k = Math.min(1, a.since / 1.8)
-      const bend = Math.sin(k * Math.PI)
-      want.lean = 0.62 * bend
+      // 빠르게 숙이고(0.4초) 잠깐 멈췄다가(0.8초) 천천히 일어납니다.
+      const bend = k < 0.22 ? k / 0.22 : k < 0.66 ? 1 : 1 - (k - 0.66) / 0.34
+      want.lean = 0.72 * bend
       want.headX = 0.15 * bend
       want.headY = 0
       want.armLx = want.armRx = -0.35 * bend

@@ -146,7 +146,7 @@ function ComplaintMark({ g }: { g: GameState }) {
   const def = inboxById[spot.item.defId]
   return (
     <group position={[spot.x, 0, spot.z]}>
-      <Bubble y={1.55}>
+      <Bubble y={2.3}>
         {def.emoji ?? '😠'} 저기요, 사장님!
       </Bubble>
     </group>

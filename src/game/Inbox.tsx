@@ -283,7 +283,7 @@ export function InboxLayer() {
   const def = inboxById[item.defId]
   if (!def) return null
   return (
-    <div className="pointer-events-none absolute bottom-3 right-[4.6rem] z-30 flex flex-col items-end gap-2 max-sm:bottom-24 max-sm:right-3">
+    <div className="pointer-events-none absolute bottom-[4.25rem] right-[4.6rem] z-30 flex flex-col items-end gap-2 max-sm:bottom-24 max-sm:right-3">
       {def.channel === 'call' && <CallCard key={item.uid} item={item} def={def} />}
       {def.channel === 'chat' && <ChatCard key={item.uid} item={item} def={def} g={g} />}
       {def.channel === 'complaint' && <ComplaintCard key={item.uid} item={item} def={def} />}
