@@ -1,4 +1,5 @@
 // 간식 짝 맞추기(카드 뒤집기): 12장 속 같은 간식 6쌍을 찾습니다.
+// 시작할 때 모든 카드를 잠깐 보여 준 뒤 덮어요.
 // 이미 본 카드를 다시 틀리면 '실수'로 세고, 실수가 적을수록 점수가 높아요. 처음 보는 카드끼리 틀린 건 실수가 아니에요.
 import { useEffect, useRef, useState } from 'react'
 import { Chip, cx } from '../../components/kit'
@@ -8,6 +9,8 @@ const SNACKS = ['🍪', '🧁', '🍩', '🥐', '🍓', '🍫']
 const MAX_SCORE = 10
 /** 틀린 두 장을 다시 덮기 전에 보여 주는 시간(ms) */
 const SHOW_MS = 850
+/** 시작할 때 모든 카드를 보여 주는 시간(초) */
+const PREVIEW_SEC = 4
 
 export function CardFlip({ onDone }: GameProps) {
   const [cards] = useState(() => shuffle([...SNACKS, ...SNACKS]))
@@ -19,6 +22,14 @@ export function CardFlip({ onDone }: GameProps) {
   const seen = useRef(new Set<number>())
   const mistakeRef = useRef(0)
   const timers = useRef<number[]>([])
+  /** 미리보기 남은 초. 0이면 게임 시작 */
+  const [preview, setPreview] = useState(PREVIEW_SEC)
+
+  useEffect(() => {
+    if (preview <= 0) return
+    const id = window.setTimeout(() => setPreview((n) => n - 1), 1000)
+    return () => window.clearTimeout(id)
+  }, [preview])
 
   useEffect(() => {
     const list = timers.current
@@ -30,7 +41,7 @@ export function CardFlip({ onDone }: GameProps) {
   }
 
   const flip = (i: number) => {
-    if (open.length >= 2 || open.includes(i) || matched.has(i)) return
+    if (preview > 0 || open.length >= 2 || open.includes(i) || matched.has(i)) return
     if (open.length === 0) {
       setOpen([i])
       return
@@ -69,12 +80,16 @@ export function CardFlip({ onDone }: GameProps) {
           찾은 짝 {matched.size / 2}/{SNACKS.length}
         </Chip>
         <Chip tone={mistakes > 5 ? 'rose' : mistakes > 2 ? 'accent' : 'cream'}>실수 {mistakes}</Chip>
-        <span className="text-xs text-ink-soft">실수 2번까지 최고예요 · 5번까지 좋아요</span>
+        {preview > 0 ? (
+          <span className="font-display text-sm text-accent-deep">기억하세요! {preview}</span>
+        ) : (
+          <span className="text-xs text-ink-soft">실수 2번까지 최고예요 · 5번까지 좋아요</span>
+        )}
       </div>
 
       <div className="mx-auto grid max-w-[420px] grid-cols-4 gap-2">
         {cards.map((emoji, i) => {
-          const up = open.includes(i) || matched.has(i)
+          const up = preview > 0 || open.includes(i) || matched.has(i)
           const done = matched.has(i)
           return (
             <button
