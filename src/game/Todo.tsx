@@ -86,6 +86,7 @@ export function TodoPanel() {
       if (map !== 'shop') go('shop')
       else enterEdit()
     } else if (todo.place.kind === 'window') open({ id: todo.place.window })
+    else if (todo.place.kind === 'inbox') useGame.getState().setInboxOpen(todo.place.uid)
   }
 
   return (

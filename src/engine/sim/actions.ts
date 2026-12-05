@@ -6,6 +6,7 @@ import { awardBadges, computeValuation, creditLeft, difficultyOf, levelOf, nextL
 import { ENERGY_COST, PROMO_COST, type EnergyAction } from './energy'
 import { canPlace, starterLayout } from './layout'
 import { PLAY } from './play'
+import { rollInbox, settleInbox } from './inbox'
 import { generateVisitors, rollQuarterEvent } from './visitors'
 
 export type Result = { ok: true; message?: string } | { ok: false; reason: string }
@@ -25,6 +26,8 @@ function spend(g: GameState, action: EnergyAction): Result | null {
   const cost = ENERGY_COST[action]
   if (g.energy < cost) return fail(`행동력이 모자라요. (필요 ${cost} · 남은 ${g.energy}) 결산하면 다시 가득 차요.`)
   g.energy -= cost
+  // 일을 하나 마칠 때마다 전화·메신저·컴플레인이 들어올 수 있어요.
+  rollInbox(g)
   return null
 }
 
@@ -182,6 +185,16 @@ export function helpServing(g: GameState, grade?: Grade): Result {
   g.cash += bonus.tip
   const extra = bonus.tip > 0 ? ` 손님이 팁 ${bonus.tip}만원을 두고 갔어요!` : ''
   return ok(`이번 달은 대표가 직접 서빙을 도와요. 서빙 처리량과 신뢰도가 올라요.${extra}`)
+}
+
+/** grade는 미니게임(재료 짝 잇기) 결과. 월말에 버려질 신선 재료 일부를 다음 달로 살려요. */
+export function tidyStorage(g: GameState, grade?: Grade): Result {
+  if (g.month.tidy) return fail('이번 달에는 이미 창고를 정리했어요.')
+  const short = spend(g, 'tidy')
+  if (short) return short
+  const keep = PLAY.tidy[grade ?? 'poor']
+  g.month.tidy = keep
+  return ok(`창고를 정리했어요. 이번 달에 남는 신선 재료 ${Math.round(keep * 100)}%를 다음 달로 살려요.`)
 }
 
 export function meetVisitor(g: GameState, visitorId: string): Result {
@@ -431,6 +444,7 @@ export function repay(g: GameState, amount: number): Result {
 // ───────── 결산과 달 넘기기 ─────────
 
 export function settle(g: GameState) {
+  settleInbox(g)
   return settleMonth(g)
 }
 

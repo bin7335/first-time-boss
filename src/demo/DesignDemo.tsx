@@ -297,6 +297,12 @@ function LineupScene({ kind }: { kind: LineupKind }) {
       { name: "지침", look: fox.look, mood: "tired" },
       { name: "서빙 로봇", robot: true, walking: true, doing: "carry" },
     ],
+    [
+      { name: "전화 받기", look: FOUNDER_LOOKS[0].look, doing: "phone" },
+      { name: "휴대폰 보기", look: FOUNDER_LOOKS[1].look, doing: "text" },
+      { name: "사과하기", look: FOUNDER_LOOKS[2].look, doing: "bow", repeat: true },
+      { name: "걸으며 통화", look: FOUNDER_LOOKS[3].look, walking: true, doing: "phone" },
+    ],
   ];
   const rows = kind === "cast" ? all.slice(0, 2) : all.slice(2);
   const mid = (rows.length - 1) / 2;

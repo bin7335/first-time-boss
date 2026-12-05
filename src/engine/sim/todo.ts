@@ -1,6 +1,7 @@
 // "이번 달 할 일" 목록. 지금 상태를 보고 무엇을 하면 좋을지 차례대로 골라 줍니다.
 // 화면과 무관한 순수 함수라서, 할 일을 늘리거나 순서를 바꿀 때는 이 파일만 고치면 됩니다.
-import { employeeById, furnitureById } from '../../data'
+import { employeeById, furnitureById, inboxById } from '../../data'
+import { IGNORE_PENALTY, senderName } from './inbox'
 import { josa } from '../josa'
 import type { FurnitureKind, GameState } from '../types'
 import { creditLeft, forecastMonth, levelOf, runway } from './economy'
@@ -19,6 +20,8 @@ export type TodoPlace =
   /** 걸어가지 않고 바로 여는 것 */
   | { kind: 'edit' }
   | { kind: 'window'; window: 'ai' | 'menu' }
+  /** 업무 알림 카드(메신저)를 바로 펼치기 */
+  | { kind: 'inbox'; uid: string }
 
 export interface Todo {
   id: string
@@ -113,6 +116,32 @@ export function monthTodos(g: GameState): Todo[] {
     })
   }
 
+  // 2-1. 답하지 않은 업무(결산하면 조금 손해)
+  for (const item of g.inbox ?? []) {
+    const def = inboxById[item.defId]
+    if (def?.channel === 'complaint') {
+      const table = g.furniture.find((p) => furnitureById[p.defId].kind.startsWith('table'))
+      if (!table) continue
+      list.push({
+        id: 'complaint',
+        icon: def.emoji ?? '😠',
+        title: `${def.from} 응대하기`,
+        why: `불편을 말하고 있어요. 결산 전에 응대하지 않으면 신뢰도가 ${-IGNORE_PENALTY.complaintTrust} 내려가요.`,
+        urgent: true,
+        place: at(furnitureById[table.defId].kind),
+      })
+    } else if (def?.channel === 'chat') {
+      const name = senderName(g, item)
+      list.push({
+        id: 'chat',
+        icon: '💬',
+        title: `${name}의 메신저에 답하기`,
+        why: `결산 전에 답하지 않으면 ${name}의 컨디션이 ${-IGNORE_PENALTY.chatCondition} 내려가요.`,
+        place: { kind: 'inbox', uid: item.uid },
+      })
+    }
+  }
+
   // 3. 장사가 막히는 곳 풀기
   switch (view.tight) {
     case 'serve':
@@ -176,6 +205,16 @@ export function monthTodos(g: GameState): Todo[] {
       icon: '📦',
       title: '재료 주문 늘리기',
       why: `지난달에 재료가 떨어져 주문의 ${Math.round(last.stockoutRatio * 100)}%를 못 팔았어요. 재료 선반에서 주문량을 봐요.`,
+      place: at('shelf'),
+    })
+  }
+  if (last && last.wasteValue >= 3 && !g.month.tidy && canAfford(g, 'tidy')) {
+    list.push({
+      id: 'tidy',
+      icon: '🧹',
+      title: '재료 선반에서 창고 정리하기',
+      why: `지난달에 신선 재료 ${Math.round(last.wasteValue)}만원어치를 버렸어요. 정리하면 일부를 다음 달로 살려요.`,
+      energy: ENERGY_COST.tidy,
       place: at('shelf'),
     })
   }

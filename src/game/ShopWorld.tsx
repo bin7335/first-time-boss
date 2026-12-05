@@ -2,10 +2,11 @@
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { furnitureById } from '../data'
+import { furnitureById, inboxById } from '../data'
 import type { Palette } from '../engine/art/palette'
 import { SEASON_LOOK } from '../engine/art/palette'
 import { cellToWorld, placedCenter, worldToCell } from '../engine/scene/coords'
+import { Bubble } from '../engine/scene/Character'
 import { crowd } from '../engine/scene/crowd'
 import { FurnitureMesh } from '../engine/scene/FurnitureMesh'
 import { LabelProjector } from '../engine/scene/labels'
@@ -13,7 +14,7 @@ import { Room } from '../engine/scene/Room'
 import { levelOf, seasonOf } from '../engine/sim/economy'
 import { analyzeLayout, entryCell, footprint, occupancy, type Cell } from '../engine/sim/layout'
 import type { GameState, Placed } from '../engine/types'
-import { nearestHotspot, shopCast, shopHotspots } from './cast'
+import { complaintSpot, nearestHotspot, shopCast, shopHotspots } from './cast'
 import { ShopCrowd } from './ShopCrowd'
 import { heldPlaced, heldValid, player, previewLayout, useGame, type Held } from './store'
 import { GuideMark } from './Todo'
@@ -133,7 +134,22 @@ function Live({ g }: { g: GameState }) {
       <Walker look={g.founder} pose={player.shop} canStand={canStand} onStep={onStep} />
       <TargetMark />
       <GuideMark spots={spots} map="shop" />
+      <ComplaintMark g={g} />
     </>
+  )
+}
+
+/** 컴플레인 손님 테이블 위 말풍선 */
+function ComplaintMark({ g }: { g: GameState }) {
+  const spot = complaintSpot(g)
+  if (!spot) return null
+  const def = inboxById[spot.item.defId]
+  return (
+    <group position={[spot.x, 0, spot.z]}>
+      <Bubble y={1.55}>
+        {def.emoji ?? '😠'} 저기요, 사장님!
+      </Bubble>
+    </group>
   )
 }
 

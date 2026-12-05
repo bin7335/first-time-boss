@@ -13,6 +13,8 @@ export const ENERGY_COST = {
   serve: 30,
   /** 신메뉴 연구하기 */
   develop: 30,
+  /** 창고 정리하기 */
+  tidy: 15,
 } as const
 
 export type EnergyAction = keyof typeof ENERGY_COST
@@ -28,5 +30,6 @@ export function canStillAct(g: GameState): boolean {
   if (canAfford(g, 'serve') && !g.month.helped) return true
   if (canAfford(g, 'promo') && g.cash >= PROMO_COST) return true
   if (canAfford(g, 'care') && g.staff.some((s) => s.condition < 95)) return true
+  if (canAfford(g, 'tidy') && !g.month.tidy) return true
   return canAfford(g, 'meet') && g.visitors.some((v) => !v.met)
 }

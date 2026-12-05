@@ -4,6 +4,7 @@ import type { GameState, Grade, Placed } from '../types'
 import * as act from './actions'
 import { capacity, creditLeft, fixedCosts, GOLDEN, layoutOf, levelOf, nextLevelOf, runway, TOTAL_TURNS } from './economy'
 import { canAfford } from './energy'
+import { botAnswerInbox } from './inbox'
 import { analyzeLayout, canPlace } from './layout'
 
 function automationWith(g: GameState, toolId: string): number {
@@ -143,6 +144,7 @@ function apActions(g: GameState, skill: Grade): void {
   for (const s of [...g.staff].sort((a, b) => a.condition - b.condition)) {
     if (!canAfford(g, 'care')) break
     if (s.condition < 45) act.careStaff(g, s.uid, skill)
+    botAnswerInbox(g)
   }
 
   // 남은 행동력
@@ -153,7 +155,11 @@ function apActions(g: GameState, skill: Grade): void {
     else if (wantPromo && canAfford(g, 'promo')) act.promote(g, skill)
     else if (canAfford(g, 'develop')) act.developMenu(g, skill)
     else break
+    botAnswerInbox(g)
   }
+  // 자투리 행동력으로 창고 정리
+  if (!g.month.tidy && canAfford(g, 'tidy')) act.tidyStorage(g, skill)
+  botAnswerInbox(g)
 }
 
 /**
@@ -163,6 +169,7 @@ function apActions(g: GameState, skill: Grade): void {
 export function botPlayMonth(g: GameState, skill: Grade = 'good'): boolean {
   if (g.phase !== 'explore') return false
   freeActions(g)
+  botAnswerInbox(g)
   apActions(g, skill)
   act.settle(g)
   act.afterReport(g)

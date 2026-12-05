@@ -411,7 +411,13 @@ export interface GameState {
   announce: string | null
   /** 이번 달 한정 효과 */
   /** serveBonus: 서빙 미니게임으로 얻은 추가 서빙 처리량 */
-  month: { helped: boolean; promos: number; serveBonus?: number }
+  /** tidy: 창고 정리로 월말에 살리는 신선 재료 비율(0이면 정리 안 함) */
+  /** inboxCount: 이번 달 들어온 업무 수 · sinceInbox: 마지막 업무 뒤로 한 일 수 */
+  month: { helped: boolean; promos: number; serveBonus?: number; tidy?: number; inboxCount?: number; sinceInbox?: number }
+  /** 한 달 안에 들어오는 작은 업무(전화·메신저·컴플레인). 예전 저장에는 없어요. */
+  inbox?: InboxItem[]
+  /** 업무 알림 전용 난수 상태. 장사 규칙의 난수 흐름(rngState)을 건드리지 않으려고 따로 둡니다. */
+  inboxRng?: number
   history: MonthRecord[]
   badges: { id: string; turn: number }[]
   stats: GameStats
@@ -450,4 +456,53 @@ export interface InterviewDef {
     /** 왜 좋은(나쁜) 선택인지 */
     why: string
   }[]
+}
+
+// ───────── 업무 알림(전화·메신저·컴플레인) ─────────
+
+export type InboxChannel = 'call' | 'chat' | 'complaint'
+
+/** 고른 답의 효과. 돈은 만원, 나머지는 게임 수치 그대로예요. */
+export interface InboxEffect {
+  cash?: number
+  trust?: number
+  awareness?: number
+  regulars?: number
+  /** 메신저를 보낸 직원의 컨디션 */
+  condition?: number
+  /** 받는 재료 */
+  stock?: Partial<Record<string, number>>
+}
+
+export interface InboxOption {
+  label: string
+  /** 드는 행동력 */
+  energy?: number
+  effect: InboxEffect
+  /** 고른 뒤 보여 주는 한 줄 */
+  reply: string
+  /** 봇이 고르는 답 */
+  best?: boolean
+}
+
+export interface InboxDef {
+  id: string
+  channel: InboxChannel
+  /** 전화·컴플레인에서 말하는 사람. 메신저는 직원 이름을 씁니다. */
+  from?: string
+  emoji?: string
+  text: string
+  options: InboxOption[]
+  /** 뽑힐 가능성(기본 1). 이 이벤트가 진행 중이면 3배 */
+  weight?: number
+  boostEvent?: string
+  /** 들어오는 조건 */
+  needs?: { staff?: boolean; ingredient?: string }
+}
+
+export interface InboxItem {
+  uid: string
+  defId: string
+  /** 메신저를 보낸 직원 */
+  staffUid?: string
 }

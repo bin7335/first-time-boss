@@ -7,6 +7,7 @@ import type {
   EmployeeDef,
   EventDef,
   FurnitureDef,
+  InboxDef,
   IndustryDef,
   IngredientDef,
   InterviewDef,
@@ -47,6 +48,8 @@ export const INDUSTRIES = collect(import.meta.glob<{ default: IndustryDef }>('./
 export const QUIZZES = collect(import.meta.glob<{ default: QuizDef }>('./quizzes/*.ts', { eager: true }))
 export const INTERVIEWS = collect(import.meta.glob<{ default: InterviewDef }>('./interviews/*.ts', { eager: true }))
 
+export const INBOX = collect(import.meta.glob<{ default: InboxDef }>('./inbox/*.ts', { eager: true }))
+
 export const ingredientById = index(INGREDIENTS)
 export const menuById = index(MENUS)
 export const employeeById = index(EMPLOYEES)
@@ -56,6 +59,7 @@ export const eventById = index(EVENTS)
 export const badgeById = index(BADGES)
 export const difficultyById = index(DIFFICULTIES)
 export const industryById = index(INDUSTRIES)
+export const inboxById = index(INBOX)
 index(QUIZZES)
 index(INTERVIEWS)
 

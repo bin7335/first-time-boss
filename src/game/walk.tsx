@@ -44,6 +44,7 @@ export function Walker({
   const moving = useRef(false)
   const [walking, setWalking] = useState(false)
   const [body] = useState(() => makeBody(pose.x, pose.z, PLAYER_R))
+  const act = useGame((s) => s.playerAct)
 
   useEffect(() => {
     crowd.bodies.add(body)
@@ -86,7 +87,7 @@ export function Walker({
 
   return (
     <group ref={ref} position={[pose.x, 0, pose.z]} rotation={[0, pose.facing, 0]}>
-      <Character look={look} walking={walking} />
+      <Character look={look} walking={walking} doing={act ?? undefined} />
     </group>
   )
 }

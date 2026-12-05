@@ -303,8 +303,19 @@ function Robot() {
  * 손에 든 것과 하는 일.
  * carry 쟁반 나르기 · serve 테이블에 내려놓기 · work 머신·오븐 앞에서 만들기 · reach 선반에서 꺼내기
  * wipe 테이블 닦기 · mop 대걸레질 · wave 손 흔들어 인사
+ * phone 전화 받기 · text 휴대폰 보기(메신저) · bow 고개 숙여 사과하기
  */
-export type Doing = 'carry' | 'serve' | 'work' | 'reach' | 'wipe' | 'mop' | 'wave'
+export type Doing = 'carry' | 'serve' | 'work' | 'reach' | 'wipe' | 'mop' | 'wave' | 'phone' | 'text' | 'bow'
+
+/** 휴대폰 */
+function Phone() {
+  return (
+    <>
+      <Box p={[0, 0, 0]} s={[0.05, 0.095, 0.014]} c="#3f4d63" />
+      <Box p={[0, 0.004, 0.008]} s={[0.04, 0.075, 0.002]} c="#9fd3f0" />
+    </>
+  )
+}
 
 /** 쟁반과 그 위의 컵·쿠키 */
 function Tray() {
@@ -554,6 +565,36 @@ export function Character({
       want.twist = Math.cos(c) * 0.06
       want.headX = -0.05
       want.headY = Math.cos(c) * 0.05
+    } else if (act === 'phone') {
+      // 전화 받기: 오른손으로 휴대폰을 귀에 대고, 고개를 살짝 기울여 끄덕이며 듣습니다.
+      const up = Math.min(1, a.since / 0.3)
+      want.armRx = -0.3 - up * 1.9
+      want.armRz = ARM_OUT - up * 0.95
+      want.armLx = -0.25 + Math.sin(t * 1.6) * 0.12 * still
+      want.headZ = -0.16 * up
+      want.headY = 0
+      want.headX = -0.12 + Math.max(0, Math.sin(t * 2.6)) * 0.12 * still
+    } else if (act === 'text') {
+      // 휴대폰 보기: 두 손으로 가슴 앞에 들고 내려다보며 엄지로 톡톡 누릅니다.
+      const tap = Math.abs(Math.sin(t * 11)) * still
+      want.armLx = -1.25
+      want.armRx = -1.3 - tap * 0.08
+      want.armLz = -0.45
+      want.armRz = 0.45
+      want.headX = 0.22
+      want.headY = 0
+      want.lean = 0.05 + 0.07 * w
+    } else if (act === 'bow') {
+      // 사과: 두 손을 모으고 허리를 숙였다가 천천히 일어납니다.
+      const k = Math.min(1, a.since / 1.8)
+      const bend = Math.sin(k * Math.PI)
+      want.lean = 0.62 * bend
+      want.headX = 0.15 * bend
+      want.headY = 0
+      want.armLx = want.armRx = -0.35 * bend
+      want.armLz = -0.05
+      want.armRz = 0.05
+      want.twist = 0
     } else if (act === 'wave') {
       // 인사: 한 손을 번쩍 들어 흔듭니다.
       const up = Math.min(1, a.since / 0.18)
@@ -660,6 +701,11 @@ export function Character({
                     {seated && (
                       <group ref={propR} position={[0, -0.2, 0.05]}>
                         <Cup />
+                      </group>
+                    )}
+                    {(act === 'phone' || act === 'text') && (
+                      <group ref={propR} position={[0, -0.21, 0.05]}>
+                        <Phone />
                       </group>
                     )}
                     {act === 'wipe' && (

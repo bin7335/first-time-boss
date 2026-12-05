@@ -425,10 +425,13 @@ export function settleMonth(g: GameState, fixedNoise?: number): MonthReport {
   for (const ing of INGREDIENTS) {
     if (!ing.perishable) continue
     const left = g.stock[ing.id] ?? 0
-    if (left > 0) {
-      wasted[ing.id] = left
-      wasteValue += left * ingredientPrice(g, ing.id, mods)
-      g.stock[ing.id] = 0
+    // 창고를 정리한 달에는 일부를 다음 달로 살려요.
+    const kept = Math.floor(left * (g.month.tidy ?? 0))
+    const lost = left - kept
+    g.stock[ing.id] = kept
+    if (lost > 0) {
+      wasted[ing.id] = lost
+      wasteValue += lost * ingredientPrice(g, ing.id, mods)
     }
   }
 

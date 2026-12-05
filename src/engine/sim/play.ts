@@ -2,7 +2,7 @@
 // '아쉬워요'는 미니게임 없이 그냥 했을 때와 똑같아서, 미니게임을 해서 손해 보는 일은 없어요.
 import type { Grade } from '../types'
 
-export type PlayKind = 'serve' | 'menu' | 'promo' | 'care' | 'interview'
+export type PlayKind = 'serve' | 'menu' | 'promo' | 'care' | 'interview' | 'tidy'
 
 export const GRADES: Grade[] = ['great', 'good', 'poor']
 
@@ -39,6 +39,8 @@ export const PLAY = {
     good: { condition: 88, salaryMult: 1 },
     poor: { condition: 80, salaryMult: 1 },
   },
+  /** 창고 정리: 월말에 버려질 신선 재료 중 다음 달로 살리는 비율 */
+  tidy: { great: 0.5, good: 0.3, poor: 0.15 },
 } as const satisfies Record<PlayKind, Record<Grade, unknown>>
 
 /** 점수 비율로 등급을 매깁니다: 80% 이상 최고, 50% 이상 좋아요. */
@@ -65,6 +67,10 @@ export function rewardText(kind: PlayKind, grade: Grade): string {
     case 'care': {
       const r = PLAY.care[grade]
       return grade === 'poor' ? `컨디션 +${r.condition}(기본)` : `컨디션 +${r.condition}`
+    }
+    case 'tidy': {
+      const keep = Math.round(PLAY.tidy[grade] * 100)
+      return grade === 'poor' ? `남는 신선 재료 ${keep}% 살리기(기본)` : `남는 신선 재료 ${keep}% 살리기`
     }
     case 'interview': {
       const r = PLAY.interview[grade]

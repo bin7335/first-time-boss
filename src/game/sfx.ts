@@ -1,5 +1,5 @@
 // 효과음. 음원 파일 없이 브라우저가 짧은 음을 직접 만들어 냅니다.
-export type SfxName = 'open' | 'good' | 'bad' | 'coin' | 'place' | 'door' | 'profit' | 'loss' | 'great'
+export type SfxName = 'open' | 'good' | 'bad' | 'coin' | 'place' | 'door' | 'profit' | 'loss' | 'great' | 'ring' | 'chat'
 
 type Wave = 'sine' | 'triangle' | 'square'
 /** [주파수(Hz), 시작(초), 길이(초), 파형, 크기] */
@@ -7,6 +7,22 @@ type Note = [number, number, number, Wave?, number?]
 
 const SOUNDS: Record<SfxName, Note[]> = {
   open: [[660, 0, 0.07, 'triangle', 0.35]],
+  /** 전화벨: 따르릉 두 번 */
+  ring: [
+    [1319, 0, 0.05, 'square', 0.18],
+    [1047, 0.05, 0.05, 'square', 0.18],
+    [1319, 0.1, 0.05, 'square', 0.18],
+    [1047, 0.15, 0.05, 'square', 0.18],
+    [1319, 0.35, 0.05, 'square', 0.18],
+    [1047, 0.4, 0.05, 'square', 0.18],
+    [1319, 0.45, 0.05, 'square', 0.18],
+    [1047, 0.5, 0.05, 'square', 0.18],
+  ],
+  /** 메신저 알림: 띠링 */
+  chat: [
+    [1175, 0, 0.08, 'sine', 0.5],
+    [1568, 0.08, 0.16, 'sine', 0.5],
+  ],
   good: [
     [660, 0, 0.09, 'triangle'],
     [880, 0.08, 0.14, 'triangle'],

@@ -10,6 +10,7 @@ import type { NewGameOptions, Result } from '../engine/sim/actions'
 import { calendar, levelOf } from '../engine/sim/economy'
 import { canPlace, entryCell, footprint, occupancy } from '../engine/sim/layout'
 import type { PlayKind } from '../engine/sim/play'
+import type { Doing } from '../engine/scene/Character'
 import type { GameState, MonthReport, Placed } from '../engine/types'
 import { sfx } from './sfx'
 
@@ -119,6 +120,10 @@ interface Store {
   /** 할 일 패널을 펼쳐 두었는지 */
   todoOpen: boolean
   toasts: Toast[]
+  /** 대표가 지금 하고 있는 동작(전화 받기·휴대폰 보기·사과) */
+  playerAct: Doing | null
+  /** 업무 알림 카드를 펼쳐 둔 업무 uid(메신저·컴플레인) */
+  inboxOpen: string | null
 
   toast(text: string, tone?: Toast['tone']): void
   startNew(opts: NewGameOptions): void
@@ -141,6 +146,8 @@ interface Store {
   setTarget(target: Target | null): void
   setTrack(id: string | null): void
   setTodoOpen(open: boolean): void
+  setPlayerAct(act: Doing | null): void
+  setInboxOpen(uid: string | null): void
   interact(): void
   go(next: MapId): void
 
@@ -189,6 +196,8 @@ export const useGame = create<Store>((set, get) => {
     // 좁은 화면에서는 접어 두고, 지금 할 일 한 줄만 보여 줍니다.
     todoOpen: typeof window !== 'undefined' && window.innerWidth >= 720,
     toasts: [],
+    playerAct: null,
+    inboxOpen: null,
 
     toast(text, tone = 'info') {
       const id = ++toastSeq
@@ -312,7 +321,9 @@ export const useGame = create<Store>((set, get) => {
               ? rules.promote(probe)
               : kind === 'care'
                 ? rules.careStaff(probe, vid ?? '')
-                : rules.interviewApplicant(probe, vid ?? '', 'poor')
+                : kind === 'tidy'
+                  ? rules.tidyStorage(probe)
+                  : rules.interviewApplicant(probe, vid ?? '', 'poor')
       if (!dry.ok) {
         get().toast(dry.reason, 'bad')
         return
@@ -327,6 +338,12 @@ export const useGame = create<Store>((set, get) => {
     },
     setTrack(id) {
       set({ track: id })
+    },
+    setPlayerAct(playerAct) {
+      set({ playerAct })
+    },
+    setInboxOpen(inboxOpen) {
+      set({ inboxOpen })
     },
     setTodoOpen(open) {
       set({ todoOpen: open })

@@ -5,6 +5,7 @@ import { paletteById } from '../engine/art/palette'
 import { LabelLayer } from '../engine/scene/labels'
 import { EditPanel } from './EditPanel'
 import { Hud } from './Hud'
+import { InboxLayer } from './Inbox'
 import { bindKeyboard } from './input'
 import { Overlays } from './modals'
 import { ShopWorld } from './ShopWorld'
@@ -46,6 +47,7 @@ export function Game() {
       </Canvas>
       <LabelLayer />
       <Hud />
+      <InboxLayer />
       {edit && <EditPanel />}
       <div
         className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[#fdf3e2] transition-opacity duration-200"

@@ -1,13 +1,13 @@
 // 매장 안에 누가 어디에 서 있는지, 그리고 대표가 무엇에 말을 걸 수 있는지를 계산합니다.
 // 게임 상태에서 바로 뽑아내는 순수 계산이라, 상태가 바뀌면 그대로 다시 부르면 됩니다.
-import { employeeById, furnitureById } from '../data'
+import { employeeById, furnitureById, inboxById } from '../data'
 import { FOUNDER_LOOKS, type Mood } from '../engine/art/animals'
 import { josa } from '../engine/josa'
 import { cellToWorld, placedCenter } from '../engine/scene/coords'
 import { layoutOf, levelOf } from '../engine/sim/economy'
 import { ENERGY_COST, PROMO_COST } from '../engine/sim/energy'
 import { entryCell, footprint, occupancy, type Cell } from '../engine/sim/layout'
-import type { AvatarLook, FurnitureKind, GameState, Placed, StaffMember, Visitor } from '../engine/types'
+import type { AvatarLook, FurnitureKind, GameState, InboxItem, Placed, StaffMember, Visitor } from '../engine/types'
 import { useGame, type Target } from './store'
 
 export interface Stand {
@@ -214,6 +214,16 @@ export function distanceTo(spot: Hotspot, px: number, pz: number): number {
 const VISITOR_ICON: Record<string, string> = { applicant: '📝', invest: '💼', staffing: '🤝', swap: '🔄', trade: '📦' }
 export const visitorIcon = (v: Visitor): string => VISITOR_ICON[v.offer?.kind ?? 'applicant']
 
+/** 컴플레인 손님이 앉은 테이블(첫 번째 테이블). 처리할 컴플레인이 없으면 null */
+export function complaintSpot(g: GameState): { item: InboxItem; table: Placed; x: number; z: number } | null {
+  const item = (g.inbox ?? []).find((x) => inboxById[x.defId]?.channel === 'complaint')
+  const table = g.furniture.find((p) => furnitureById[p.defId].kind.startsWith('table'))
+  if (!item || !table) return null
+  const { w, h } = levelOf(g)
+  const [x, z] = placedCenter(w, h, table)
+  return { item, table, x, z }
+}
+
 export function shopHotspots(g: GameState, cast: Cast): Hotspot[] {
   const { w, h } = levelOf(g)
   const api = () => useGame.getState()
@@ -249,10 +259,14 @@ export function shopHotspots(g: GameState, cast: Cast): Hotspot[] {
     })
   }
 
+  const complaint = complaintSpot(g)
   for (const p of g.furniture) {
     const def = furnitureById[p.defId]
     let action: Pick<Target, 'label' | 'energy' | 'note' | 'disabled' | 'run'> | null = null
-    switch (def.kind) {
+    if (complaint && complaint.table.uid === p.uid) {
+      const uid = complaint.item.uid
+      action = { label: '손님 이야기 들어 주기', note: '컴플레인', run: () => api().setInboxOpen(uid) }
+    } else switch (def.kind) {
       case 'ceoDesk':
         action = { label: '대표 자리에 앉기', note: '계획·결산', run: () => api().open({ id: 'desk' }) }
         break

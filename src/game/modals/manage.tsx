@@ -31,6 +31,37 @@ const act = (fn: (g: GameState) => ReturnType<typeof promote>, quiet = false) =>
 
 // ───────── 발주 ─────────
 
+/** 창고 정리: 재료 짝 잇기 미니게임으로 월말에 버려질 신선 재료를 살려요. */
+function TidyCard() {
+  const g = useG()
+  const last = g.history[g.history.length - 1]
+  const lastWaste = last ? Math.round(last.wasteValue) : 0
+  const kept = g.month.tidy
+  return (
+    <div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl border-2 border-line bg-cream px-3 py-2">
+      <span className="text-2xl">🧹</span>
+      <div className="min-w-0 flex-1">
+        <div className="font-display">창고 정리</div>
+        <div className="text-xs text-ink-soft">
+          {kept
+            ? `정리 끝! 이번 달에 남는 신선 재료 ${Math.round(kept * 100)}%를 다음 달로 살려요.`
+            : lastWaste > 0
+              ? `지난달에 신선 재료 ${won(lastWaste)}어치를 버렸어요. 정리하면 일부를 살릴 수 있어요.`
+              : '재료 짝 잇기로 창고를 정리하면, 월말에 버려질 신선 재료 일부를 살려요.'}
+        </div>
+      </div>
+      {!kept && (
+        <>
+          <Chip tone="accent">행동력 {ENERGY_COST.tidy}</Chip>
+          <Btn size="sm" tone="primary" onClick={() => useGame.getState().play('tidy')}>
+            정리하기
+          </Btn>
+        </>
+      )}
+    </div>
+  )
+}
+
 export function OrderModal({ from }: { from?: 'market' }) {
   const g = useG()
   const plan = useMemo(() => suggestOrder(g), [g])
@@ -55,6 +86,7 @@ export function OrderModal({ from }: { from?: 'market' }) {
         </>
       }
     >
+      <TidyCard />
       <div className="flex gap-1.5">
         <button
           type="button"

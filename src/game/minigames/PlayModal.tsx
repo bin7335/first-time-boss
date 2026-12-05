@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react'
 import { Btn, Chip, cx } from '../../components/kit'
 import { employeeById } from '../../data'
-import { careStaff, developMenu, helpServing, interviewApplicant, promote } from '../../engine/sim/actions'
+import { careStaff, developMenu, helpServing, interviewApplicant, promote, tidyStorage } from '../../engine/sim/actions'
 import { ENERGY_COST, PROMO_COST } from '../../engine/sim/energy'
 import { GRADES, GRADE_LABEL, gradeOf, rewardText, type PlayKind } from '../../engine/sim/play'
 import type { GameState, Grade } from '../../engine/types'
@@ -17,9 +17,10 @@ import { Interview } from './Interview'
 import { Quiz } from './Quiz'
 import { RecipeMemory } from './RecipeMemory'
 import { ServeRush } from './ServeRush'
+import { ShisenMatch } from './ShisenMatch'
 import { ANIMAL_EMOJI, pickOne } from './util'
 
-type Variant = 'serve' | 'memory' | 'brew' | 'quiz' | 'cards' | 'interview'
+type Variant = 'serve' | 'memory' | 'brew' | 'quiz' | 'cards' | 'interview' | 'shisen'
 
 const INFO: Record<Variant, { icon: string; title: string; how: string }> = {
   serve: {
@@ -47,6 +48,11 @@ const INFO: Record<Variant, { icon: string; title: string; how: string }> = {
     title: '간식 짝 맞추기',
     how: '커피와 함께 건넬 간식을 골라요. 카드 12장 속에 같은 간식이 2장씩 숨어 있어요. 처음 4초 동안 모두 보여 줄 테니 잘 기억해 두세요. 두 장씩 뒤집어 짝을 모두 찾아요. 한 번 본 카드를 또 틀리면 실수예요.',
   },
+  shisen: {
+    icon: '🧹',
+    title: '재료 짝 잇기',
+    how: '창고에 뒤섞인 재료를 정리해요. 같은 재료 두 칸을 두 번까지 꺾인 선으로 이을 수 있으면 함께 치워져요. 선은 판 바깥으로 돌아가도 돼요. 90초 안에 32칸을 모두 치워 보세요!',
+  },
   interview: {
     icon: '🎤',
     title: '면접 보기',
@@ -66,6 +72,8 @@ const variantOf = (kind: PlayKind): Variant => {
       return 'cards'
     case 'interview':
       return 'interview'
+    case 'tidy':
+      return 'shisen'
   }
 }
 
@@ -75,6 +83,7 @@ const COST: Record<PlayKind, number> = {
   menu: ENERGY_COST.develop,
   promo: ENERGY_COST.promo,
   care: ENERGY_COST.care,
+  tidy: ENERGY_COST.tidy,
   interview: 0,
 }
 
@@ -96,6 +105,7 @@ export function PlayModal({ kind, vid }: { kind: PlayKind; vid?: string }) {
     const api = useGame.getState()
     if (kind === 'interview' && vid && api.g?.visitors.some((v) => v.id === vid)) api.open({ id: 'visitor', vid })
     else if (kind === 'care' && vid && api.g?.staff.some((s) => s.uid === vid)) api.open({ id: 'staff', uid: vid })
+    else if (kind === 'tidy') api.open({ id: 'order' })
     else api.close()
   }, [kind, vid])
 
@@ -112,6 +122,8 @@ export function PlayModal({ kind, vid }: { kind: PlayKind; vid?: string }) {
             return promote(g, grade)
           case 'care':
             return careStaff(g, vid ?? '', grade)
+          case 'tidy':
+            return tidyStorage(g, grade)
           case 'interview':
             return interviewApplicant(g, vid ?? '', grade ?? 'poor')
         }
@@ -159,6 +171,8 @@ export function PlayModal({ kind, vid }: { kind: PlayKind; vid?: string }) {
             ? `${josa(who.name, '과', '와')} 이야기를 나눠요`
             : kind === 'care'
               ? `${staffName}에게 커피와 함께 줄 간식을 골라요`
+              : kind === 'tidy'
+                ? '창고 정리 · 월말에 버려질 신선 재료를 살려요'
               : '미니게임 · 결과에 따라 보상이 달라져요'
         }
         onClose={leave}
@@ -202,6 +216,7 @@ export function PlayModal({ kind, vid }: { kind: PlayKind; vid?: string }) {
         {variant === 'brew' && <BrewTiming onDone={onDone} />}
         {variant === 'quiz' && <Quiz onDone={onDone} />}
         {variant === 'cards' && <CardFlip onDone={onDone} />}
+        {variant === 'shisen' && <ShisenMatch onDone={onDone} />}
         {variant === 'interview' && <Interview onDone={onDone} who={who} />}
         <div className="mt-2 flex justify-start">
           <Btn size="sm" tone="ghost" onClick={leave}>
