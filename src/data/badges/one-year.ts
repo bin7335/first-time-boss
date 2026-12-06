@@ -9,6 +9,7 @@ const item: BadgeDef = {
   hint: '1년 동안 가게를 지켜 보세요.',
   small: true,
   title: '첫 돌을 맞은',
+  perk: { energy: 10 },
   check: (g) => g.turn >= 12 && g.phase !== 'bankrupt',
 }
 

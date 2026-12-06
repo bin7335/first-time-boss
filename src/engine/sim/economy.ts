@@ -26,6 +26,7 @@ import { analyzeLayout, TAKEOUT, type LayoutAnalysis } from './layout'
 
 export { TAKEOUT }
 import { rand } from './rng'
+import { perksOf } from './perks'
 
 /** 손님 1명이 평균적으로 사는 메뉴 개수 */
 export const ITEMS_PER_CUSTOMER = 1.5
@@ -60,6 +61,22 @@ export function calendar(turn: number) {
 
 export function levelOf(g: GameState): OfficeLevel {
   return industryById[g.industryId].officeLevels![g.officeLevel]
+}
+
+/** 이번 매장에서 한 달에 쓸 수 있는 행동력(뱃지 보상 포함) */
+export function maxEnergy(g: GameState): number {
+  return levelOf(g).energy + perksOf(g).energy
+}
+
+/** 대출 월 이자율(뱃지 보상 포함, 최소 0.3%) */
+export function loanRateOf(g: GameState): number {
+  return Math.max(0.003, difficultyOf(g).loanRate - perksOf(g).loanRate)
+}
+
+/** 이 매장에서 AI 도구를 몇 대까지 들일 수 있는지 */
+export function aiLimit(g: GameState, toolId: string): number {
+  const max = aiToolById[toolId]?.max ?? 1
+  return Math.min(max, g.officeLevel + 2)
 }
 
 export function nextLevelOf(g: GameState): OfficeLevel | null {
@@ -110,7 +127,7 @@ function creep(g: GameState): number {
 export function ingredientPrice(g: GameState, id: string, mods = eventMods(g)): number {
   const def = ingredientById[id]
   const season = def.seasonPrice?.[seasonOf(g.turn)] ?? 1
-  return def.unitPrice * season * (mods.priceMult[id] ?? 1)
+  return def.unitPrice * season * (mods.priceMult[id] ?? 1) * (1 - perksOf(g).ingredient)
 }
 
 export interface Capacity {
@@ -226,12 +243,12 @@ export interface FixedCosts {
 export function fixedCosts(g: GameState): FixedCosts {
   const diff = difficultyOf(g)
   const up = creep(g)
-  const rent = levelOf(g).rent * diff.rentMult * g.rentMult * up
+  const rent = levelOf(g).rent * diff.rentMult * g.rentMult * up * (1 - perksOf(g).rent)
   let salaries = 0
   for (const s of g.staff) salaries += s.temp ? s.temp.monthlyFee : employeeById[s.defId].salary * (s.salaryMult ?? 1) * up
   let aiFees = 0
   for (const id of g.aiTools) aiFees += aiToolById[id].monthly * up
-  const interest = g.debt * diff.loanRate
+  const interest = g.debt * loanRateOf(g)
   return {
     rent: round1(rent),
     salaries: round1(salaries),
@@ -319,6 +336,9 @@ export function awardBadges(g: GameState): string[] {
     if (badge.check(g)) {
       g.badges.push({ id: badge.id, turn: g.turn })
       got.push(badge.id)
+      // 바로 받는 보상: 축하금, 그리고 늘어난 행동력 최대치만큼 이번 달 행동력도 채워 줘요.
+      if (badge.perk?.cash) g.cash = Math.round((g.cash + badge.perk.cash) * 10) / 10
+      if (badge.perk?.energy) g.energy += badge.perk.energy
     }
   }
   return got

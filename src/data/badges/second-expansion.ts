@@ -9,6 +9,7 @@ const item: BadgeDef = {
   hint: '매장을 두 번 넓혀 보세요.',
   small: true,
   title: '큰 매장을 가진',
+  perk: { rent: 0.01 },
   check: (g) => g.officeLevel >= 2,
 }
 

@@ -3,6 +3,7 @@ import type { QuizDef } from '../../engine/types'
 const item: QuizDef = {
   id: 'cost-rate',
   topic: '원가율',
+  theme: 'store',
   q: '음료 가격 가운데 재료비가 차지하는 비율을 무엇이라고 할까요?',
   choices: ['원가율', '이자율', '인지도'],
   answer: 0,

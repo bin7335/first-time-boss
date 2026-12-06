@@ -9,6 +9,7 @@ import { FRONT } from '../engine/scene/Town'
 import * as rules from '../engine/sim/actions'
 import type { NewGameOptions, Result } from '../engine/sim/actions'
 import { calendar, levelOf } from '../engine/sim/economy'
+import { perkText } from '../engine/sim/perks'
 import { canPlace, entryCell, footprint, occupancy } from '../engine/sim/layout'
 import type { PlayKind } from '../engine/sim/play'
 import type { Doing } from '../engine/scene/Character'
@@ -234,7 +235,9 @@ export const useGame = create<Store>((set, get) => {
   const announceBadges = (before: number, g: GameState) => {
     for (const b of g.badges.slice(before)) {
       const def = badgeById[b.id]
-      if (def) get().toast(`${def.emoji} 뱃지 획득! ${def.name}`, 'good')
+      if (!def) continue
+      const perk = perkText(def.perk)
+      get().toast(`${def.emoji} 뱃지 획득! ${def.name}${perk ? ` · 보상: ${perk}` : ''}`, 'good')
     }
   }
 

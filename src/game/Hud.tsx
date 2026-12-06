@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Chip, cx, DockBtn, EnergyBar, Stat } from '../components/kit'
 import { eventById } from '../data'
 import { TOWN_SPOTS } from '../engine/scene/Town'
-import { calendar, levelOf, runway, TOTAL_TURNS } from '../engine/sim/economy'
+import { calendar, levelOf, maxEnergy, runway, TOTAL_TURNS } from '../engine/sim/economy'
 import { canStillAct } from '../engine/sim/energy'
 import { won } from './fmt'
 import { joy } from './input'
@@ -199,7 +199,7 @@ export function Hud() {
           <div className="pointer-events-auto ml-auto">
             <EnergyBar
               energy={g.energy}
-              max={Math.max(lv.energy, g.energy)}
+              max={Math.max(maxEnergy(g), g.energy)}
               pulse={pulse?.energy ? pulse.seq : undefined}
               short={short && !quiet}
             />

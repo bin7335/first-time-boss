@@ -3,6 +3,7 @@ import type { QuizDef } from '../../engine/types'
 const item: QuizDef = {
   id: 'opportunity-cost',
   topic: '기회비용',
+  theme: 'economy',
   q: '하나를 고르느라 포기한 것 가운데 가장 아까운 것의 값을 무엇이라고 할까요?',
   choices: ['기회비용', '고정비', '구독료'],
   answer: 0,

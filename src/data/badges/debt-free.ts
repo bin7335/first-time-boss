@@ -9,6 +9,7 @@ const item: BadgeDef = {
   hint: '빌린 돈이 있다면 남김없이 갚아 보세요.',
   small: true,
   title: '빚을 털어 낸',
+  perk: { loanRate: 0.003 },
   check: (g) => g.stats.everBorrowed && g.debt <= 0,
 }
 

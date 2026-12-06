@@ -1,20 +1,27 @@
 // 경영 퀴즈: 세 문제를 풀고, 고른 뒤에는 왜 그런지 한 줄 풀이를 봅니다.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Btn, Chip, cx } from '../../components/kit'
 import { QUIZZES } from '../../data'
 import { sfx } from '../sfx'
 import { Box } from '../ui'
+import { drawQuizzes, loadSeen, saveSeen } from './quizDeck'
 import { KEY_HINT, shuffle, useGameKeys, useKeyHints, useShake, type GameProps } from './util'
 
 const ROUNDS = 3
 
 export function Quiz({ onDone }: GameProps) {
-  const [rounds] = useState(() =>
-    shuffle(QUIZZES)
-      .slice(0, ROUNDS)
+  // 모든 문제를 한 번씩 낼 때까지는 같은 문제를 다시 내지 않아요(낸 문제는 브라우저에 기억해 둬요).
+  const [deck] = useState(() => {
+    const { picked, seen } = drawQuizzes(QUIZZES, loadSeen(), ROUNDS)
+    return {
+      seen,
       // 보기 순서도 섞어서, 정답 자리가 매번 달라지게 합니다.
-      .map((quiz) => ({ quiz, order: shuffle(quiz.choices.map((_, i) => i)) })),
-  )
+      rounds: picked.map((quiz) => ({ quiz, order: shuffle(quiz.choices.map((_, i) => i)) })),
+    }
+  })
+  const { rounds } = deck
+  // 같은 목록을 덮어쓰므로 여러 번 불려도 결과가 같아요.
+  useEffect(() => saveSeen(deck.seen), [deck])
   const [round, setRound] = useState(0)
   /** 고른 보기(원래 번호). 아직 안 골랐으면 null */
   const [picked, setPicked] = useState<number | null>(null)

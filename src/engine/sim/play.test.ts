@@ -190,6 +190,18 @@ describe('퀴즈·면접 데이터', () => {
     }
   })
 
+  it('퀴즈 id는 겹치지 않고, 모든 문제에 주제 묶음이 붙어 있다', () => {
+    const ids = QUIZZES.map((q) => q.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const q of QUIZZES) {
+      expect(q.theme, q.id).toBeTruthy()
+      expect(Number.isInteger(q.answer), q.id).toBe(true)
+      expect(q.topic.length, q.id).toBeGreaterThan(0)
+    }
+    // 한 판에 세 문제를 서로 다른 묶음에서 뽑을 수 있어야 해요.
+    expect(new Set(QUIZZES.map((q) => q.theme)).size).toBeGreaterThanOrEqual(3)
+  })
+
   it('면접은 묻기 2번·답하기 1번을 뽑을 수 있고, 보기마다 점수가 2·1·0 하나씩이다', () => {
     expect(INTERVIEWS.filter((r) => r.kind === 'ask').length).toBeGreaterThanOrEqual(2)
     expect(INTERVIEWS.filter((r) => r.kind === 'answer').length).toBeGreaterThanOrEqual(1)

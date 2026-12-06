@@ -3,6 +3,7 @@ import type { QuizDef } from '../../engine/types'
 const item: QuizDef = {
   id: 'burnout',
   topic: '번아웃',
+  theme: 'work',
   q: '쉬지 못하고 계속 일해서 몸과 마음이 완전히 지쳐 버린 상태를 무엇이라고 할까요?',
   choices: ['병목', '흑자', '번아웃'],
   answer: 2,

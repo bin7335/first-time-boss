@@ -3,6 +3,7 @@ import type { QuizDef } from '../../engine/types'
 const item: QuizDef = {
   id: 'condition',
   topic: '직원 컨디션',
+  theme: 'work',
   q: '직원의 컨디션이 계속 바닥이면 어떤 일이 생길까요?',
   choices: ['가게를 그만둘 수 있어요', '월급이 줄어들어요', '손님이 늘어나요'],
   answer: 0,

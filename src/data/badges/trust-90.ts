@@ -8,6 +8,7 @@ const item: BadgeDef = {
   desc: '고객 신뢰도가 90을 넘었어요.',
   hint: '고객 신뢰도를 90까지 올려 보세요.',
   title: '손님이 믿는',
+  perk: { loanRate: 0.002 },
   check: (g) => g.trust >= 90,
 }
 

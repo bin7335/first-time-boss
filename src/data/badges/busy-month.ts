@@ -9,6 +9,7 @@ const item: BadgeDef = {
   hint: '한 달에 손님 1,000명을 맞아 보세요.',
   small: true,
   title: '북적이는 가게의',
+  perk: { energy: 5 },
   check: (g) => g.history.some((h) => h.served >= 1000),
 }
 

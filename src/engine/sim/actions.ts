@@ -2,7 +2,8 @@
 import { aiToolById, difficultyById, employeeById, furnitureById, industryById, INGREDIENTS, MENUS, menuById } from '../../data'
 import { josa, josaRo } from '../josa'
 import type { AvatarLook, GameState, Grade, Placed, StaffMember } from '../types'
-import { awardBadges, computeValuation, creditLeft, difficultyOf, levelOf, nextLevelOf, settleMonth, TOTAL_TURNS } from './economy'
+import { aiLimit, awardBadges, computeValuation, creditLeft, difficultyOf, levelOf, maxEnergy, nextLevelOf, settleMonth, TOTAL_TURNS } from './economy'
+import { perksOf } from './perks'
 import { ENERGY_COST, PROMO_COST, type EnergyAction } from './energy'
 import { canPlace, starterLayout } from './layout'
 import { PLAY } from './play'
@@ -169,7 +170,7 @@ export function promote(g: GameState, grade?: Grade): Result {
   const short = spend(g, 'promo')
   if (short) return short
   g.cash -= PROMO_COST
-  const gain = Math.round(9 * (1 - g.awareness / 140) * PLAY.promo[grade ?? 'poor'] * 10) / 10
+  const gain = Math.round(9 * (1 - g.awareness / 140) * PLAY.promo[grade ?? 'poor'] * (1 + perksOf(g).promo) * 10) / 10
   g.awareness = Math.min(120, Math.round((g.awareness + gain) * 10) / 10)
   g.month.promos += 1
   return ok(`전단지를 돌렸어요. 인지도 +${gain} (홍보비 ${PROMO_COST}만원)`)
@@ -370,19 +371,28 @@ export function sellFurniture(g: GameState, furnitureUid: string): Result {
 
 export function buyAiTool(g: GameState, toolId: string): Result {
   const def = aiToolById[toolId]
-  if (g.aiTools.includes(toolId)) return fail('이미 쓰고 있어요.')
+  const have = g.aiTools.filter((id) => id === toolId).length
+  const limit = aiLimit(g, toolId)
+  if (have >= limit) return fail(limit === 1 ? '이미 쓰고 있어요.' : `이 매장에는 ${limit}대까지 둘 수 있어요.`)
   if (g.cash < def.install) return fail('설치비가 모자라요.')
   g.cash -= def.install
   g.aiTools.push(toolId)
   g.stats.aiAdopted += 1
   awardBadges(g)
-  return ok(`${def.name} 도입! 매달 구독료 ${def.monthly}만원이 나가요.`)
+  return ok(
+    have > 0
+      ? `${def.name} 하나 더! 지금 ${have + 1}대, 매달 구독료 ${def.monthly * (have + 1)}만원이 나가요.`
+      : `${def.name} 도입! 매달 구독료 ${def.monthly}만원이 나가요.`,
+  )
 }
 
 export function cancelAiTool(g: GameState, toolId: string): Result {
   if (!g.aiTools.includes(toolId)) return fail('쓰고 있지 않아요.')
-  g.aiTools = g.aiTools.filter((id) => id !== toolId)
-  return ok(`${aiToolById[toolId].name} 구독을 해지했어요.`)
+  // 여러 대를 쓰고 있으면 한 대만 해지해요.
+  const at = g.aiTools.lastIndexOf(toolId)
+  g.aiTools = g.aiTools.filter((_, i) => i !== at)
+  const left = g.aiTools.filter((id) => id === toolId).length
+  return ok(left > 0 ? `${aiToolById[toolId].name} 한 대를 해지했어요. ${left}대 남았어요.` : `${aiToolById[toolId].name} 구독을 해지했어요.`)
 }
 
 export function toggleMenu(g: GameState, menuId: string): Result {
@@ -505,7 +515,7 @@ export function rescueByInvestment(g: GameState): Result {
 
 export function advanceMonth(g: GameState): void {
   g.turn += 1
-  g.energy = levelOf(g).energy
+  g.energy = maxEnergy(g)
   g.month = { helped: false, promos: 0 }
   g.announce = null
   if (g.turn % 3 === 0) rollQuarterEvent(g)

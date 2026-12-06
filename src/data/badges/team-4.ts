@@ -9,6 +9,7 @@ const item: BadgeDef = {
   hint: '직원 4명과 함께 일해 보세요.',
   small: true,
   title: '팀을 꾸린',
+  perk: { energy: 10 },
   check: (g) => g.staff.length >= 4,
 }
 

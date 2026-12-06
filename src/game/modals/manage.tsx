@@ -4,6 +4,7 @@ import { Btn, Chip, cx } from '../../components/kit'
 import { AI_TOOLS, BADGES_SORTED, eventById, INGREDIENTS, MENUS, menuById } from '../../data'
 import { buyAiTool, borrow, cancelAiTool, promote, repay, setManualOrder, setOrderMode, toggleMenu } from '../../engine/sim/actions'
 import {
+  aiLimit,
   calendar,
   capacity,
   creditLeft,
@@ -14,12 +15,14 @@ import {
   ingredientPrice,
   layoutOf,
   levelOf,
+  loanRateOf,
   runway,
   seasonOf,
   suggestOrder,
 } from '../../engine/sim/economy'
 import { ENERGY_COST, PROMO_COST } from '../../engine/sim/energy'
 import type { GameState } from '../../engine/types'
+import { perksOf, perkText } from '../../engine/sim/perks'
 import { pct, price, signed, won } from '../fmt'
 import { setSound, soundOn } from '../sfx'
 import { useGame } from '../store'
@@ -261,12 +264,21 @@ export function AiModal() {
       </Box>
       <div className="mt-2 space-y-1.5">
         {AI_TOOLS.map((tool) => {
-          const owned = g.aiTools.includes(tool.id)
+          const count = g.aiTools.filter((id) => id === tool.id).length
+          const owned = count > 0
+          const limit = aiLimit(g, tool.id)
           return (
             <div key={tool.id} className={cx('flex items-center gap-2.5 rounded-2xl border-2 px-3 py-2', owned ? 'border-leaf-deep bg-leaf/15' : 'border-line bg-paper')}>
               <span className="text-2xl">{tool.emoji}</span>
               <div className="min-w-0 flex-1">
-                <div className="font-display leading-tight">{tool.name}</div>
+                <div className="font-display leading-tight">
+                  {tool.name}
+                  {limit > 1 && (
+                    <span className="ml-1.5 text-xs font-bold text-ink-soft">
+                      {count}/{limit}대
+                    </span>
+                  )}
+                </div>
                 <div className="text-xs text-ink-soft">{tool.desc}</div>
                 <div className="mt-0.5 flex flex-wrap gap-1">
                   {tool.make > 0 && <Chip>제조 +{tool.make}</Chip>}
@@ -276,15 +288,18 @@ export function AiModal() {
                   </Chip>
                 </div>
               </div>
-              {owned ? (
-                <Btn size="sm" onClick={() => act((s) => cancelAiTool(s, tool.id))}>
-                  해지
-                </Btn>
-              ) : (
-                <Btn size="sm" tone="primary" disabled={g.cash < tool.install} onClick={() => act((s) => buyAiTool(s, tool.id))}>
-                  도입
-                </Btn>
-              )}
+              <div className="flex shrink-0 flex-col items-stretch gap-1">
+                {count < limit && (
+                  <Btn size="sm" tone="primary" disabled={g.cash < tool.install} onClick={() => act((s) => buyAiTool(s, tool.id))}>
+                    {owned ? '+1대' : '도입'}
+                  </Btn>
+                )}
+                {owned && (
+                  <Btn size="sm" onClick={() => act((s) => cancelAiTool(s, tool.id))}>
+                    {count > 1 ? '-1대' : '해지'}
+                  </Btn>
+                )}
+              </div>
             </div>
           )
         })}
@@ -416,7 +431,7 @@ export function FinanceModal() {
 
 export function BankModal() {
   const g = useG()
-  const rate = difficultyOf(g).loanRate
+  const rate = loanRateOf(g)
   const credit = creditLeft(g)
   const lend = [100, 300, 1000].filter((n) => n <= credit)
   const pay = [100, 500].filter((n) => n < g.debt && n <= g.cash)
@@ -534,7 +549,7 @@ export function BadgesModal() {
   const total = BADGES_SORTED.length
 
   return (
-    <Sheet icon="🏅" title="뱃지 수첩" sub="가게를 꾸려 가며 이룬 일들이 여기에 모여요." onClose={close} wide>
+    <Sheet icon="🏅" title="뱃지 수첩" sub="뱃지마다 가게에 도움이 되는 보상이 붙어 있어요." onClose={close} wide>
       <div className="flex items-center gap-2.5">
         <div className="font-display text-lg leading-none">
           {g.badges.length}
@@ -544,6 +559,14 @@ export function BadgesModal() {
           <Meter value={g.badges.length} max={total} tone="sun" />
         </div>
       </div>
+      {(() => {
+        const now = perkText({ ...perksOf(g), cash: 0 })
+        return (
+          <div className="mt-2 rounded-2xl bg-leaf/15 px-3 py-2 text-xs">
+            <b>🎁 지금 받는 보상</b> <span className="text-ink-soft">{now || '아직 없어요. 뱃지를 모으면 생겨요.'}</span>
+          </div>
+        )
+      })()}
 
       {/* 고른 뱃지: 아래쪽 뱃지를 눌러도 보이도록 위에 붙여 둡니다. */}
       <div
@@ -559,6 +582,7 @@ export function BadgesModal() {
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {pickTurn !== undefined ? <Chip tone="leaf">{calendar(pickTurn).label}에 받았어요</Chip> : <Chip>아직 못 받았어요</Chip>}
             {!pick.small && <Chip tone="accent">성적표 +5점</Chip>}
+            {pick.perk && <Chip tone={pickTurn !== undefined ? 'leaf' : 'cream'}>🎁 {perkText(pick.perk)}</Chip>}
           </div>
         </div>
       </div>

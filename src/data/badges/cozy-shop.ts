@@ -9,6 +9,7 @@ const item: BadgeDef = {
   hint: '가구를 20개까지 놓아 보세요.',
   small: true,
   title: '가게를 예쁘게 꾸민',
+  perk: { energy: 5 },
   check: (g) => g.furniture.length >= 20,
 }
 

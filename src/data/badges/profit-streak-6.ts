@@ -9,6 +9,7 @@ const item: BadgeDef = {
   hint: '여섯 달 연속으로 이익을 내 보세요.',
   small: true,
   title: '꾸준히 버는',
+  perk: { rent: 0.01 },
   check: (g) => {
     let streak = 0
     for (const h of g.history) {

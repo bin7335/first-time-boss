@@ -8,6 +8,7 @@ const item: AiToolDef = {
   monthly: 60,
   make: 0,
   serve: 600,
+  max: 3,
   desc: '테이블까지 음료를 날라요.'
 }
 

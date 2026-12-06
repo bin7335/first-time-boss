@@ -9,6 +9,7 @@ const item: BadgeDef = {
   hint: '나쁜 일을 열 번 버텨 보세요.',
   small: true,
   title: '위기에 강한',
+  perk: { energy: 5 },
   check: (g) => g.stats.crisesSurvived >= 10,
 }
 

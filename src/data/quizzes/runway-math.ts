@@ -3,6 +3,7 @@ import type { QuizDef } from '../../engine/types'
 const item: QuizDef = {
   id: 'runway-math',
   topic: '런웨이 계산',
+  theme: 'math',
   q: '통장에 60만원이 있는데 매달 20만원씩 줄어들어요. 이대로면 몇 달을 버틸 수 있을까요?',
   choices: ['3달', '6달', '20달'],
   answer: 0,

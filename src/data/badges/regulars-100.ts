@@ -9,6 +9,7 @@ const item: BadgeDef = {
   hint: '단골손님을 100명까지 늘려 보세요.',
   small: true,
   title: '단골이 많은',
+  perk: { ingredient: 0.02 },
   check: (g) => g.regulars >= 100,
 }
 

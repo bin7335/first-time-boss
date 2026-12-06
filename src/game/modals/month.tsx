@@ -15,6 +15,7 @@ import {
   previewMonth,
   suggestOrder,
   TOTAL_TURNS,
+  loanRateOf,
 } from '../../engine/sim/economy'
 import { canStillAct, ENERGY_COST, type EnergyAction } from '../../engine/sim/energy'
 import { finalReport } from '../../engine/sim/report'
@@ -528,7 +529,7 @@ export function RescueModal() {
         <Box>
           <div className="font-display text-lg">🏦 긴급 대출</div>
           <Row label="받는 돈" value={`+${won(amount)}`} tone="good" />
-          <Row label={<Term k="interest">매달 이자</Term>} value={`+${won(amount * diff.loanRate)}`} tone="bad" />
+          <Row label={<Term k="interest">매달 이자</Term>} value={`+${won(amount * loanRateOf(g))}`} tone="bad" />
           <Row label="내 지분" value={`${g.equity.founder}% 그대로`} />
           <div className="mt-1 text-xs text-ink-soft">회사는 온전히 내 것으로 남아요. 대신 다 갚을 때까지 이자가 고정비에 더해져요.</div>
           <Btn tone="primary" className="mt-2 w-full" onClick={() => rescue('loan')}>

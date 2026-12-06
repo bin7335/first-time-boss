@@ -9,6 +9,7 @@ const item: BadgeDef = {
   hint: '인지도를 80까지 올려 보세요.',
   small: true,
   title: '소문난 가게의',
+  perk: { promo: 0.1 },
   check: (g) => g.awareness >= 80,
 }
 

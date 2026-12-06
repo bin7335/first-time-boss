@@ -3,6 +3,7 @@ import type { QuizDef } from '../../engine/types'
 const item: QuizDef = {
   id: 'surplus-bankruptcy',
   topic: '흑자도산',
+  theme: 'money',
   q: '계산으로는 이익이 났는데, 당장 낼 현금이 없어서 문을 닫는 것을 무엇이라고 할까요?',
   choices: ['손익분기점', '품절', '흑자도산'],
   answer: 2,

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { BADGES, FURNITURE, MENUS } from '../../data'
+import { BADGES, badgeById, FURNITURE, MENUS } from '../../data'
 import type { GameState, Placed } from '../types'
 import * as act from './actions'
-import { capacity, GOLDEN, layoutOf, levelOf, suggestOrder } from './economy'
+import { capacity, fixedCosts, GOLDEN, layoutOf, levelOf, loanRateOf, maxEnergy, suggestOrder } from './economy'
 import { analyzeLayout, canPlace, entryCell, findPath } from './layout'
 
 function fresh(difficultyId = 'normal', seed = 42): GameState {
@@ -85,9 +85,35 @@ describe('한 달 결산', () => {
     const r = act.settle(g)
     const costs = r.rent + r.salaries + r.aiFees + r.interest + r.ingredientCost + r.penalties
     expect(r.profit).toBeCloseTo(r.revenue + r.contractIncome - costs, 0)
-    expect(g.cash).toBeCloseTo(before + r.profit, 0)
+    // 이번 결산에서 받은 뱃지의 축하금도 현금에 더해져요.
+    const bonus = g.badges.reduce((sum, b) => sum + (badgeById[b.id].perk?.cash ?? 0), 0)
+    expect(g.cash).toBeCloseTo(before + r.profit + bonus, 0)
     expect(r.served).toBeGreaterThan(0)
     expect(g.badges.some((b) => b.id === 'first-revenue')).toBe(true)
+  })
+
+  it('뱃지 보상: 행동력 최대치·이자율·월세가 바뀐다', () => {
+    const g = fresh()
+    const energy = maxEnergy(g)
+    const rate = loanRateOf(g)
+    const rent = fixedCosts(g).rent
+    g.badges.push({ id: 'one-year', turn: 0 }, { id: 'debt-free', turn: 0 }, { id: 'first-expansion', turn: 0 })
+    expect(maxEnergy(g)).toBe(energy + 10)
+    expect(loanRateOf(g)).toBeCloseTo(rate - 0.003, 5)
+    expect(fixedCosts(g).rent).toBeCloseTo(rent * 0.99, 0)
+  })
+
+  it('AI 도구는 매장 크기만큼 여러 대 들일 수 있다', () => {
+    const g = fresh()
+    g.cash = 5000
+    expect(act.buyAiTool(g, 'kiosk').ok).toBe(true)
+    expect(act.buyAiTool(g, 'kiosk').ok).toBe(true)
+    // 첫 매장은 2대까지
+    expect(act.buyAiTool(g, 'kiosk').ok).toBe(false)
+    expect(act.buyAiTool(g, 'forecast').ok).toBe(true)
+    expect(act.buyAiTool(g, 'forecast').ok).toBe(false)
+    act.cancelAiTool(g, 'kiosk')
+    expect(g.aiTools.filter((id) => id === 'kiosk')).toHaveLength(1)
   })
 
   it('행동력 배터리는 일마다 다르게 줄고 결산 후 다시 찬다', () => {

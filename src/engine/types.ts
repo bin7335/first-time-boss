@@ -136,6 +136,8 @@ export interface AiToolDef {
   serve: number
   /** 발주 예측 정확도 향상 */
   forecast?: boolean
+  /** 가장 큰 매장에서 들일 수 있는 최대 대수(없으면 1대). 작은 매장은 더 적어요. */
+  max?: number
   desc: string
 }
 
@@ -220,7 +222,25 @@ export interface BadgeDef {
   small?: boolean
   /** 성적표에 붙는 칭호 */
   title: string
+  /** 받으면 생기는 이득 */
+  perk?: BadgePerk
   check: (g: GameState) => boolean
+}
+
+/** 뱃지 보상. 여러 뱃지의 보상은 더해집니다. */
+export interface BadgePerk {
+  /** 매달 행동력 최대치 + */
+  energy?: number
+  /** 대출 월 이자율에서 빼는 값(0.002 = 0.2%p) */
+  loanRate?: number
+  /** 월세 할인 비율(0.03 = 3%) */
+  rent?: number
+  /** 재료 매입가 할인 비율 */
+  ingredient?: number
+  /** 홍보로 오르는 인지도 + 비율 */
+  promo?: number
+  /** 받는 즉시 한 번 들어오는 축하금(만원) */
+  cash?: number
 }
 
 // ───────── 제안(Offer): 싱글의 NPC와 2차 멀티의 다른 플레이어가 같은 틀을 씁니다 ─────────
@@ -445,10 +465,19 @@ export interface GameState {
 export type Grade = 'great' | 'good' | 'poor'
 
 /** 경영 퀴즈 한 문제(전단지를 돌릴 때 나옵니다) */
+/**
+ * 퀴즈 주제 묶음. 한 판(세 문제)에 같은 묶음이 겹치지 않게 뽑을 때 써요.
+ * store 가게 운영 · economy 경제 기초 · money 금융 · consumer 광고 윤리·소비자
+ * work 노동과 사람 · green 환경·지역 · digital 디지털·AI · math 계산
+ */
+export type QuizTheme = 'store' | 'economy' | 'money' | 'consumer' | 'work' | 'green' | 'digital' | 'math'
+
 export interface QuizDef {
   id: string
   /** 무엇에 관한 문제인지(화면에 작은 글씨로 보여요) */
   topic: string
+  /** 주제 묶음. 없으면 묶음을 따지지 않고 뽑아요. */
+  theme?: QuizTheme
   q: string
   choices: string[]
   /** 정답의 choices 순번(0부터) */

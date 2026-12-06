@@ -9,6 +9,7 @@ const item: BadgeDef = {
   hint: '새 메뉴를 배워 10가지를 채워 보세요.',
   small: true,
   title: '메뉴가 풍성한',
+  perk: { ingredient: 0.02 },
   check: (g) => g.unlockedMenus.length >= 10,
 }
 
