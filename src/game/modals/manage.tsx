@@ -255,7 +255,7 @@ export function AiModal() {
         <div className="mt-1.5">
           <Meter value={a} tone={state.tone} zone={[GOLDEN.lo, GOLDEN.hi]} />
         </div>
-        <div className="mt-1 flex justify-between text-[10px] text-ink-soft">
+        <div className="mt-1 flex justify-between text-[11px] text-ink-soft">
           <span>사람 중심</span>
           <span>황금비율 30-50%</span>
           <span>기계 중심</span>
@@ -607,7 +607,7 @@ export function BadgesModal() {
                     className={cx('flex flex-col items-center gap-1 rounded-2xl px-1 py-1.5 transition', b.id === pick.id ? 'bg-cream' : 'hover:bg-cream/60')}
                   >
                     <BadgeMedal emoji={b.emoji} earned={earned} small={b.small} />
-                    <span className={cx('line-clamp-2 text-center text-[11px] leading-tight', earned ? 'font-bold' : 'text-ink-soft')}>{b.name}</span>
+                    <span className={cx('line-clamp-2 text-center text-xs leading-tight', earned ? 'font-bold' : 'text-ink-soft')}>{b.name}</span>
                   </button>
                 )
               })}
@@ -688,7 +688,7 @@ export function SystemModal() {
           </Btn>
         )}
       </div>
-      <div className="mt-3 text-[11px] text-ink-soft">
+      <div className="mt-3 text-xs text-ink-soft">
         이 게임에는 토스팀에서 제공한 토스페이스가 적용되어 있습니다. ·{' '}
         <a className="underline" href={`${import.meta.env.BASE_URL}tossface/NOTICE.txt`} target="_blank" rel="noreferrer">
           저작권 안내

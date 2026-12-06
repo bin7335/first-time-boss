@@ -303,7 +303,7 @@ function PlaceTag({ spot, pos, mine = false, name }: { spot: TownSpot; pos: V3; 
       >
         <span>{spot.emoji}</span>
         <span>{name ?? spot.name}</span>
-        {spot.kind === 'locked' && <span className="rounded-full bg-ink/10 px-1.5 py-0.5 text-[11px]">이웃 가게</span>}
+        {spot.kind === 'locked' && <span className="rounded-full bg-ink/10 px-1.5 py-0.5 text-xs">이웃 가게</span>}
       </div>
     </Label>
   )

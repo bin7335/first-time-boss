@@ -80,7 +80,7 @@ export function Interview({ onDone, who }: GameProps & { who: { name: string; em
       <div key={round} className="pop-in flex items-start gap-3">
         <div className="flex w-14 shrink-0 flex-col items-center">
           <span className="text-5xl leading-none">{who.emoji}</span>
-          <span className="mt-1 text-center text-[11px] font-bold text-ink-soft">{who.name}</span>
+          <span className="mt-1 text-center text-xs font-bold text-ink-soft">{who.name}</span>
         </div>
         <div className="min-h-[64px] flex-1 rounded-2xl border-2 border-line bg-paper p-3 font-display text-lg leading-snug">
           {asking ? choice ? `“${choice.reply}”` : <span className="text-ink-soft">(두근두근 기다리고 있어요)</span> : `“${def.prompt}”`}
@@ -96,7 +96,7 @@ export function Interview({ onDone, who }: GameProps & { who: { name: string; em
         </div>
       )}
 
-      <div className="mb-1 mt-3 text-[11px] font-bold text-ink-soft">{asking ? def.prompt : '뭐라고 답할까요?'}</div>
+      <div className="mb-1 mt-3 text-xs font-bold text-ink-soft">{asking ? def.prompt : '뭐라고 답할까요?'}</div>
       <div className={cx('flex flex-col gap-2', shaking && 'miss-shake')}>
         {order.map((i, n) => {
           const c = def.choices[i]

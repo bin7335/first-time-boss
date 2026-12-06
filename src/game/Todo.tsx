@@ -94,7 +94,7 @@ export function TodoPanel() {
       <Panel
         className={cx(
           'pointer-events-auto absolute left-3 top-2.5 z-10 flex max-h-[calc(100%-6.5rem)] flex-col',
-          wide ? 'w-[272px] max-w-[calc(100%-1.5rem)]' : 'max-w-[calc(100%-6rem)]',
+          wide ? 'w-[300px] max-w-[calc(100%-1.5rem)]' : 'max-w-[calc(100%-6rem)]',
         )}
       >
         <button type="button" onClick={() => setWide(!wide)} className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left">
@@ -118,7 +118,7 @@ export function TodoPanel() {
 
         {wide && (
           <div className="soft-scroll min-h-0 flex-1 space-y-1.5 overflow-y-auto border-t-2 border-line p-2">
-            <div className="px-1 text-[11px] text-ink-soft">
+            <div className="px-1 text-xs text-ink-soft">
               {g.turn === 0 ? '첫 달이에요. 위에서부터 하나씩 해 보세요!' : '위에서부터 하나씩 하면 돼요. 눌러서 길 안내를 바꿀 수 있어요.'}
             </div>
             {todos.map((t) => {
@@ -163,7 +163,7 @@ export function TodoPanel() {
                 </div>
               )
             })}
-            <div className="px-1 text-[11px] text-ink-soft">⚡ = 드는 행동력이에요. 하는 일마다 달라요.</div>
+            <div className="px-1 text-xs text-ink-soft">⚡ = 드는 행동력이에요. 하는 일마다 달라요.</div>
           </div>
         )}
       </Panel>

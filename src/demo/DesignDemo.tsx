@@ -603,7 +603,7 @@ export default function DesignDemo() {
             접기
           </Btn>
         </div>
-        <div className="mt-2 text-[11px] font-bold text-ink-soft">맵 (문으로 오가요)</div>
+        <div className="mt-2 text-xs font-bold text-ink-soft">맵 (문으로 오가요)</div>
         <div className="mt-1 flex gap-1.5">
           <button type="button" onClick={() => go('shop')} className={pick + on(map === 'shop')}>
             ☕ 매장 안
@@ -614,12 +614,12 @@ export default function DesignDemo() {
         </div>
         {map === 'shop' ? (
           <>
-            <div className="mt-3 text-[11px] font-bold text-ink-soft">매장 크기 (확장 단계)</div>
+            <div className="mt-3 text-xs font-bold text-ink-soft">매장 크기 (확장 단계)</div>
             <div className="mt-1 flex gap-1.5">
               {LEVELS.map((l, i) => (
                 <button key={l.name} type="button" onClick={() => setLevel(i)} className={pick + 'leading-tight ' + on(i === level)}>
                   {i + 1}단계
-                  <span className="block text-[11px] text-ink-soft">
+                  <span className="block text-xs text-ink-soft">
                     {l.w}×{l.h}
                   </span>
                 </button>
@@ -628,14 +628,14 @@ export default function DesignDemo() {
           </>
         ) : (
           <>
-            <div className="mt-3 text-[11px] font-bold text-ink-soft">마을 둘러보기</div>
+            <div className="mt-3 text-xs font-bold text-ink-soft">마을 둘러보기</div>
             <div className="mt-1 flex items-center gap-1.5">
               <Btn size="sm" onClick={() => step(-1)}>
                 ◀
               </Btn>
               <div className="flex-1 rounded-xl border-2 border-line bg-paper py-1.5 text-center font-display text-sm">
                 {spot.emoji} {spot.name}
-                <span className="ml-1 text-[11px] text-ink-soft">
+                <span className="ml-1 text-xs text-ink-soft">
                   {spotIdx + 1}/{TOWN_SPOTS.length}
                 </span>
               </div>
@@ -645,7 +645,7 @@ export default function DesignDemo() {
             </div>
           </>
         )}
-        <div className="mt-3 text-[11px] font-bold text-ink-soft">색 조합</div>
+        <div className="mt-3 text-xs font-bold text-ink-soft">색 조합</div>
         <div className="mt-1 flex gap-1.5">
           {PALETTES.map((p, i) => (
             <button
@@ -663,7 +663,7 @@ export default function DesignDemo() {
             </button>
           ))}
         </div>
-        <div className="mt-3 text-[11px] font-bold text-ink-soft">계절</div>
+        <div className="mt-3 text-xs font-bold text-ink-soft">계절</div>
         <div className="mt-1 flex gap-1.5">
           {SEASONS.map((s) => (
             <button key={s} type="button" onClick={() => setSeason(s)} className={pick + on(s === season)}>

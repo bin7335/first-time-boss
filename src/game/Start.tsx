@@ -289,7 +289,7 @@ export function Start() {
                     <FounderPreview look={FOUNDER_LOOKS[lookIdx].look} />
                   </div>
                   <div>
-                    <div className="mb-1 text-[11px] font-bold text-ink-soft">대표 캐릭터</div>
+                    <div className="mb-1 text-xs font-bold text-ink-soft">대표 캐릭터</div>
                     <div className="flex flex-wrap gap-1.5">
                       {FOUNDER_LOOKS.map((f, i) => (
                         <button
@@ -307,7 +307,7 @@ export function Start() {
                       ))}
                     </div>
                     <label className="mt-3 block">
-                      <span className="mb-1 block text-[11px] font-bold text-ink-soft">가게 이름 (간판에 걸려요)</span>
+                      <span className="mb-1 block text-xs font-bold text-ink-soft">가게 이름 (간판에 걸려요)</span>
                       <input
                         value={companyName}
                         maxLength={12}
@@ -316,7 +316,7 @@ export function Start() {
                       />
                     </label>
                     <label className="mt-2 block">
-                      <span className="mb-1 block text-[11px] font-bold text-ink-soft">한 줄 소개 (투자자에게 보여 줄 말)</span>
+                      <span className="mb-1 block text-xs font-bold text-ink-soft">한 줄 소개 (투자자에게 보여 줄 말)</span>
                       <input
                         value={pitchLine}
                         maxLength={30}
@@ -324,7 +324,7 @@ export function Start() {
                         className="w-full rounded-xl border-2 border-line bg-paper px-3 py-2 text-sm outline-none focus:border-accent-deep"
                       />
                     </label>
-                    <div className="mt-2 text-[11px] text-ink-soft">실제 이름이나 학교·반 정보는 쓰지 않아도 돼요.</div>
+                    <div className="mt-2 text-xs text-ink-soft">실제 이름이나 학교·반 정보는 쓰지 않아도 돼요.</div>
                   </div>
                 </div>
                 <div className="mt-4 flex justify-between">
@@ -343,7 +343,7 @@ export function Start() {
 
       {/* 만드는 사람만 쓰는 링크라서 개발 중에만 보여 줍니다. 주소 끝에 #design을 붙이면 언제든 열려요. */}
       {import.meta.env.DEV && (
-        <a href="#design" className="absolute bottom-2 right-3 text-[11px] text-ink-soft underline decoration-dotted">
+        <a href="#design" className="absolute bottom-2 right-3 text-xs text-ink-soft underline decoration-dotted">
           디자인 데모 보기
         </a>
       )}

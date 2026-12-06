@@ -159,7 +159,7 @@ export function Meter({
 
 /** 작은 제목 */
 export function Head({ children }: { children: ReactNode }) {
-  return <div className="mb-1 mt-3 text-[11px] font-bold text-ink-soft first:mt-0">{children}</div>
+  return <div className="mb-1 mt-3 text-xs font-bold text-ink-soft first:mt-0">{children}</div>
 }
 
 /** 연한 바탕의 묶음 상자 */

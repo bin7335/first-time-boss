@@ -25,7 +25,7 @@ export function Btn({
       data-tone={tone}
       {...rest}
       className={cx(
-        'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border-2 font-display leading-none transition-transform',
+        'inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full border-2 font-display leading-none transition-transform',
         'focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/35',
         'active:translate-y-[3px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-45 disabled:active:translate-y-0',
         size === 'sm' && 'px-3 py-1.5 text-sm',
@@ -151,7 +151,7 @@ export function Stat({
         {icon}
       </span>
       <span className="flex flex-col leading-tight">
-        <span className="text-[10px] font-semibold text-ink-soft">{label}</span>
+        <span className="text-[11px] font-semibold text-ink-soft">{label}</span>
         <span className={cx('font-display text-[15px] tabular-nums transition-colors duration-200', flash ?? (warn && 'text-rose'))}>
           {num !== undefined && roll.value !== undefined ? fmt(roll.value) : value}
         </span>
@@ -184,7 +184,7 @@ export function EnergyBar({ energy, max, pulse, short }: { energy: number; max: 
         flash ?? (short ? 'border-rose' : 'border-line'),
       )}
     >
-      <span className={cx('text-[10px] font-semibold', short ? 'text-rose' : 'text-ink-soft')}>행동력</span>
+      <span className={cx('text-[11px] font-semibold', short ? 'text-rose' : 'text-ink-soft')}>행동력</span>
       <div className="flex items-center">
         <div className={cx('h-[18px] w-[76px] rounded-md border-2 bg-cream p-[2px]', short ? 'border-rose' : 'border-ink/70')}>
           <div className={cx('h-full rounded-[3px] transition-[width] duration-300', tone)} style={{ width: `${ratio * 100}%` }} />
@@ -193,9 +193,9 @@ export function EnergyBar({ energy, max, pulse, short }: { energy: number; max: 
       </div>
       <span className={cx('font-display text-sm leading-none tabular-nums transition-colors duration-200', flash ?? (short && 'text-rose'))}>
         {Math.round(roll.value ?? energy)}
-        <span className="text-[10px] text-ink-soft">/{max}</span>
+        <span className="text-[11px] text-ink-soft">/{max}</span>
       </span>
-      {short && <span className="rounded-full bg-rose/20 px-1.5 py-0.5 font-display text-[11px] leading-none text-rose">⚡부족</span>}
+      {short && <span className="rounded-full bg-rose/20 px-1.5 py-0.5 font-display text-xs leading-none text-rose">⚡부족</span>}
     </div>
   )
 }
@@ -228,9 +228,9 @@ export function DockBtn({
       <span aria-hidden="true" className="text-xl leading-none">
         {icon}
       </span>
-      <span className="mt-1 font-display text-[11px] leading-none">{label}</span>
+      <span className="mt-1 font-display text-xs leading-none">{label}</span>
       {badge !== undefined && (
-        <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-rose px-1 font-display text-[11px] text-white">
+        <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-rose px-1 font-display text-xs text-white">
           {badge}
         </span>
       )}
@@ -245,7 +245,7 @@ export function Chip({ children, tone = 'cream' }: { children: ReactNode; tone?:
     leaf: 'bg-leaf/25 text-leaf-deep',
     rose: 'bg-rose/20 text-rose',
   }
-  return <span className={cx('inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold', tones[tone])}>{children}</span>
+  return <span className={cx('inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold', tones[tone])}>{children}</span>
 }
 
 export { cx }

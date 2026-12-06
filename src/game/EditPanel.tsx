@@ -40,32 +40,32 @@ export function EditPanel() {
 
       <div className="mt-2 grid grid-cols-2 gap-1.5 text-sm">
         <div className="rounded-xl bg-cream px-2 py-1.5">
-          <div className="text-[10px] font-bold text-ink-soft">🟢 서빙 효율</div>
+          <div className="text-[11px] font-bold text-ink-soft">🟢 서빙 효율</div>
           <span className="font-display text-base">{pct(a.serveEff)}</span>
           <Delta now={a.serveEff} base={base.serveEff} percent />
           {a.serveBoost > 0 && <span className="ml-1 text-xs text-ink-soft">설비 +{Math.round(a.serveBoost * 100)}%</span>}
         </div>
         <div className="rounded-xl bg-cream px-2 py-1.5">
-          <div className="text-[10px] font-bold text-ink-soft">🔵 제조 효율</div>
+          <div className="text-[11px] font-bold text-ink-soft">🔵 제조 효율</div>
           <span className="font-display text-base">{pct(a.makeEff)}</span>
           <Delta now={a.makeEff} base={base.makeEff} percent />
           {a.makeBoost > 0 && <span className="ml-1 text-xs text-ink-soft">설비 +{Math.round(a.makeBoost * 100)}%</span>}
         </div>
         <div className="rounded-xl bg-cream px-2 py-1.5">
-          <div className="text-[10px] font-bold text-ink-soft">좌석</div>
+          <div className="text-[11px] font-bold text-ink-soft">좌석</div>
           <span className="font-display text-base">{a.seats}석</span>
           <Delta now={a.seats} base={base.seats} />
           {a.totalSeats > a.seats && <span className="ml-1 text-xs text-rose">막힘 {a.totalSeats - a.seats}</span>}
         </div>
         <div className="rounded-xl bg-cream px-2 py-1.5">
-          <div className="text-[10px] font-bold text-ink-soft">분위기</div>
+          <div className="text-[11px] font-bold text-ink-soft">분위기</div>
           <span className="font-display text-base">{Math.round(a.ambience)}</span>
           <Delta now={a.ambience} base={base.ambience} />
           <span className="ml-1 text-xs text-ink-soft">값 +{Math.round(a.priceBonus * 100)}%</span>
         </div>
       </div>
       {a.roomScale > 1.05 && a.ambience < AMBIENCE_CAP - 0.5 && (
-        <div className="mt-1 text-[11px] text-ink-soft">매장이 넓어져서 같은 장식으로는 분위기가 덜 살아요. 여러 가지로 골고루 꾸며 보세요.</div>
+        <div className="mt-1 text-xs text-ink-soft">매장이 넓어져서 같은 장식으로는 분위기가 덜 살아요. 여러 가지로 골고루 꾸며 보세요.</div>
       )}
       {a.warnings.length > 0 && (
         <div className="mt-1.5 space-y-0.5 rounded-xl border-2 border-rose/50 bg-rose/10 px-2 py-1.5 text-xs text-rose">
@@ -107,7 +107,7 @@ export function EditPanel() {
         </div>
       )}
 
-      <div className="mt-2 text-[11px] font-bold text-ink-soft">가구 들이기 · 현금 {won(g.cash)}</div>
+      <div className="mt-2 text-xs font-bold text-ink-soft">가구 들이기 · 현금 {won(g.cash)}</div>
       <div className="soft-scroll mt-1 min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
         {FURNITURE.filter((def) => def.price > 0)
           .sort((x, y) => (x.minLevel ?? 0) - (y.minLevel ?? 0) || x.price - y.price)
@@ -125,15 +125,15 @@ export function EditPanel() {
               <span className="min-w-0 flex-1">
                 <span className="block font-display text-sm leading-tight">
                   {def.name}
-                  <span className="ml-1 text-[10px] text-ink-soft">
+                  <span className="ml-1 text-[11px] text-ink-soft">
                     {def.w}×{def.h}칸
                   </span>
                 </span>
-                <span className="block truncate text-[11px] text-ink-soft">{def.desc}</span>
+                <span className="block truncate text-xs text-ink-soft">{def.desc}</span>
               </span>
               <span className="shrink-0 text-right font-display text-sm">
                 {won(def.price)}
-                {(def.minLevel ?? 0) > g.officeLevel && <span className="block text-[10px] text-ink-soft">🔒 더 넓은 매장에서</span>}
+                {(def.minLevel ?? 0) > g.officeLevel && <span className="block text-[11px] text-ink-soft">🔒 더 넓은 매장에서</span>}
               </span>
             </button>
           ))}

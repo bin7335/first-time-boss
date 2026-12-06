@@ -167,7 +167,7 @@ export function DeskModal() {
               <div className="text-xs font-bold text-ink-soft">
                 이대로 결산하면 <Term k="profit" />
               </div>
-              <div className="text-[11px] text-ink-soft">
+              <div className="text-xs text-ink-soft">
                 매출 {won(est.revenue + est.contractIncome)} · 그날그날 운에 따라 조금 달라져요
               </div>
             </div>
@@ -198,7 +198,7 @@ export function DeskModal() {
           </span>
         ))}
       </div>
-      <div className="mt-1 text-[11px] text-ink-soft">하는 일마다 드는 행동력이 달라요. 흐린 것은 지금 남은 행동력으로는 못 해요.</div>
+      <div className="mt-1 text-xs text-ink-soft">하는 일마다 드는 행동력이 달라요. 흐린 것은 지금 남은 행동력으로는 못 해요.</div>
 
       <Head>매장 넓히기</Head>
       <Box>
@@ -226,7 +226,7 @@ export function DeskModal() {
                 <div className={cx('mt-1 text-xs', growRisky ? 'font-bold text-rose' : 'text-leaf-deep')}>
                   {growRisky ? '⚠️' : '👍'} {growAdvice}
                 </div>
-                <div className="mt-1 text-[11px] text-ink-soft">넓히고 나면 되돌릴 수 없어요.</div>
+                <div className="mt-1 text-xs text-ink-soft">넓히고 나면 되돌릴 수 없어요.</div>
                 <div className="mt-2 flex gap-2">
                   <Btn
                     tone="leaf"

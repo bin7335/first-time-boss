@@ -27,15 +27,15 @@ function Skills({ def }: { def: EmployeeDef }) {
   return (
     <div className="grid grid-cols-3 gap-1.5 text-center">
       <div className="rounded-xl bg-cream px-2 py-1.5">
-        <div className="text-[10px] font-bold text-ink-soft">☕ 제조</div>
+        <div className="text-[11px] font-bold text-ink-soft">☕ 제조</div>
         <div className="font-display text-base">{def.make}</div>
       </div>
       <div className="rounded-xl bg-cream px-2 py-1.5">
-        <div className="text-[10px] font-bold text-ink-soft">🍽️ 서빙</div>
+        <div className="text-[11px] font-bold text-ink-soft">🍽️ 서빙</div>
         <div className="font-display text-base">{def.serve}</div>
       </div>
       <div className="rounded-xl bg-cream px-2 py-1.5">
-        <div className="text-[10px] font-bold text-ink-soft">💛 감성</div>
+        <div className="text-[11px] font-bold text-ink-soft">💛 감성</div>
         <div className="font-display text-base">{def.warmth}/10</div>
       </div>
     </div>

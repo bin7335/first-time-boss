@@ -7,7 +7,8 @@
     sans-serif;
 
   --color-ink: #5b4636;
-  --color-ink-soft: #927a66;
+  /* 보조 글자: 크림 바탕에서도 또렷하게(대비 약 5:1) */
+  --color-ink-soft: #7a624f;
   --color-paper: #fffaf0;
   --color-cream: #fbeed6;
   --color-line: #ead6b5;
@@ -37,6 +38,19 @@ body {
   -webkit-user-select: none;
   user-select: none;
   touch-action: manipulation;
+  /* 한글은 낱말 중간에서 끊지 않고 띄어쓰기에서 줄을 바꿔요. 아주 긴 낱말만 어쩔 수 없을 때 끊어요. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-break: strict;
+  /* 마지막 줄에 한 낱말만 남는 줄바꿈을 줄여요. */
+  text-wrap: pretty;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  text-wrap: balance;
 }
 
 input,

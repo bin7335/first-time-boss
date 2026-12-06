@@ -191,7 +191,7 @@ function ChatCard({ item, def, g }: { item: InboxItem; def: InboxDef; g: GameSta
           <div className="flex items-center gap-2">
             <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-xl">
               💬
-              <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose text-[10px] font-bold text-white">1</span>
+              <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose text-[11px] font-bold text-white">1</span>
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-xs text-ink-soft">{name} · 방금</div>
@@ -215,7 +215,7 @@ function ChatCard({ item, def, g }: { item: InboxItem; def: InboxDef; g: GameSta
         <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-cream px-3 py-2 text-sm">{def.text}</div>
       </div>
       <Options def={def} item={item} />
-      <div className="mt-1.5 text-[11px] text-ink-soft">결산 전에 답하지 않으면 {name}의 기분이 조금 상해요.</div>
+      <div className="mt-1.5 text-xs text-ink-soft">결산 전에 답하지 않으면 {name}의 기분이 조금 상해요.</div>
     </Card>
   )
 }
